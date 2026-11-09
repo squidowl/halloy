@@ -2,14 +2,21 @@
 
 # 2026.10.1 (2026-12-05)
 
+Fixed:
+
+- Localization of default date separators and timestamp context menu formats
+- Issue where \*-prefixed queries could halt history operation
+
 Changed:
 
 - TLS now uses AWS-LC and prefers hybrid `X25519MLKEM768` for TLS 1.3. Classical TLS 1.3 and TLS 1.2 remain supported.
 - DEBUG logs show negotiated TLS parameters.
+- Supported strftime formats; new list of supported specifiers is viewable at <https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications>
 
 Thanks:
 
-- Contributions: @cvengler
+- Contributions: @cvengler, @auronandace
+- Bug reports: toby_prime
 
 # 2026.10 (2026-11-03)
 
@@ -65,7 +72,7 @@ Changed:
 
 Thanks:
 
-- Contributions: @httpsterio, @oooo-ps, @rtmongold, @furudean, @xcfrg, @TehPeGaSuS, @kasper93, @auronandace
+- Contributions: @httpsterio, @oooo-ps, @rtmongold, @furudean, @xcfrg, @TehPeGaSuS, @kasper93
 - Bug reports: @0xS3raph, @httpsterio, tbo, @marcelo4768, @WinnerWind, @strafe, wwWraith, @ncfavier, @Fastidious, @Anonymous1157, @furudean
 - Feature requests: @ainola, @kalebris, @sf302, @ToyKeeper, @sebbu2, @TheDcoder, @furudean, @WavyEbuilder, @sepsol, @TehPeGaSuS
 
