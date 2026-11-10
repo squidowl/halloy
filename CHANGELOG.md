@@ -15,7 +15,7 @@ Changed:
 
 Thanks:
 
-- Contributions: @cvengler, @auronandace
+- Contributions: @cvengler, @auronandace. @sjm42
 - Bug reports: toby_prime
 
 # 2026.10 (2026-11-03)
