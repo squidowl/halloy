@@ -268,8 +268,7 @@ impl Sidebar {
             let muted = clients
                 .get_server_config(server)
                 .or(server_config.as_deref())
-                .map(|config| config.muted(casemapping))
-                .unwrap_or_default();
+                .map_or_default(|config| config.muted(casemapping));
 
             let mut collapsible_buffers = vec![];
 
