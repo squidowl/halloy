@@ -1898,7 +1898,7 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 [[package]]
 name = "dpi"
 version = "0.1.2"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 
 [[package]]
 name = "dunce"
@@ -3167,7 +3167,7 @@ dependencies = [
 [[package]]
 name = "iced"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_core",
  "iced_debug",
@@ -3185,7 +3185,7 @@ dependencies = [
 [[package]]
 name = "iced_beacon"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "bincode 1.3.3",
  "futures",
@@ -3200,7 +3200,7 @@ dependencies = [
 [[package]]
 name = "iced_core"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
@@ -3220,7 +3220,7 @@ dependencies = [
 [[package]]
 name = "iced_debug"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_beacon",
  "iced_core",
@@ -3231,7 +3231,7 @@ dependencies = [
 [[package]]
 name = "iced_devtools"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_debug",
  "iced_program",
@@ -3242,7 +3242,7 @@ dependencies = [
 [[package]]
 name = "iced_futures"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "futures",
  "iced_core",
@@ -3256,7 +3256,7 @@ dependencies = [
 [[package]]
 name = "iced_graphics"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3275,7 +3275,7 @@ dependencies = [
 [[package]]
 name = "iced_highlighter"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_core",
  "two-face",
@@ -3284,7 +3284,7 @@ dependencies = [
 [[package]]
 name = "iced_program"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_graphics",
  "iced_runtime",
@@ -3293,7 +3293,7 @@ dependencies = [
 [[package]]
 name = "iced_renderer"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_graphics",
  "iced_tiny_skia",
@@ -3305,7 +3305,7 @@ dependencies = [
 [[package]]
 name = "iced_runtime"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "bytes",
  "iced_core",
@@ -3316,7 +3316,7 @@ dependencies = [
 [[package]]
 name = "iced_tiny_skia"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "bytemuck",
  "cosmic-text",
@@ -3333,7 +3333,7 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -3352,7 +3352,7 @@ dependencies = [
 [[package]]
 name = "iced_widget"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_highlighter",
  "iced_renderer",
@@ -3367,7 +3367,7 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.15.0-dev"
-source = "git+https://github.com/squidowl/iced?rev=b4a7ad07afa9890e5c538e958f7b5a17ba0d6436#b4a7ad07afa9890e5c538e958f7b5a17ba0d6436"
+source = "git+https://github.com/squidowl/iced?rev=54d651d53e83deeecc1806ebd96fa16ceb36c368#54d651d53e83deeecc1806ebd96fa16ceb36c368"
 dependencies = [
  "iced_debug",
  "iced_program",
@@ -10277,7 +10277,7 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "cfg_aliases",
@@ -10303,7 +10303,7 @@ dependencies = [
 [[package]]
 name = "winit-android"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "android-activity",
  "bitflags 2.13.2",
@@ -10318,7 +10318,7 @@ dependencies = [
 [[package]]
 name = "winit-appkit"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
@@ -10340,7 +10340,7 @@ dependencies = [
 [[package]]
 name = "winit-common"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "block2",
  "dpi",
@@ -10358,7 +10358,7 @@ dependencies = [
 [[package]]
 name = "winit-core"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "cursor-icon",
@@ -10372,7 +10372,7 @@ dependencies = [
 [[package]]
 name = "winit-orbital"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "dpi",
@@ -10388,7 +10388,7 @@ dependencies = [
 [[package]]
 name = "winit-uikit"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "block2",
@@ -10408,7 +10408,7 @@ dependencies = [
 [[package]]
 name = "winit-wayland"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "calloop",
@@ -10435,7 +10435,7 @@ dependencies = [
 [[package]]
 name = "winit-web"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "atomic-waker",
  "bitflags 2.13.2",
@@ -10457,7 +10457,7 @@ dependencies = [
 [[package]]
 name = "winit-win32"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "cursor-icon",
@@ -10475,7 +10475,7 @@ dependencies = [
 [[package]]
 name = "winit-x11"
 version = "0.31.0-beta.4"
-source = "git+https://github.com/luca020400/winit?rev=d8017b0bb6dd197fcacd8ee7b0a257cd319616fe#d8017b0bb6dd197fcacd8ee7b0a257cd319616fe"
+source = "git+https://github.com/luca020400/winit?rev=34e71477dce4d47127eeb655b1cc0ae2e9395268#34e71477dce4d47127eeb655b1cc0ae2e9395268"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
