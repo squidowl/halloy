@@ -319,10 +319,10 @@ impl<'a> ChannelQueryLayout<'a> {
     }
 
     fn not_sent(&self, message: &message::Message) -> bool {
-        if let message::Direction::Sent { command } = &message.direction
+        if let message::Direction::Sent { command, at } = &message.direction
             && command.is_some() // Prevent messages migrated from older history format from appearing as not sent
             && self.confirm_message_delivery
-            && Timestamp::now().duration_since(message.time.utc)
+            && Timestamp::now().duration_since(at.unwrap_or(message.time.utc))
                 > SignedDuration::from_secs(10)
         {
             true

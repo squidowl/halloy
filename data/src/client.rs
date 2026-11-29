@@ -953,10 +953,13 @@ impl Client {
                             inner: reaction,
                             target,
                             in_reply_to: msgid,
-                            // TODO: Confirm delivery of reactions, and allow to re-send
-                            // when failed (or simply remove?).
+                            // TODO: Confirm delivery of reactions, and allow to
+                            // re-send when failed (or simply remove?).  When
+                            // complete, the Capability::EchoMessage check above
+                            // can be removed.
                             direction: message::Direction::Sent {
                                 command: None,
+                                at: Some(Timestamp::now()),
                             },
                             labeled_response_context: None,
                             historical: false,
