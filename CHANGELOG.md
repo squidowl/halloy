@@ -6,6 +6,7 @@ Added:
 - `buffer.text_input.auto_format` can be set to token-only formatting or a limited set of markdown features (in addition to the existing: markdown-only formatting, all formatting, and no formatting options)
 - Sidebar typing indicators for channels
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
+- `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 
 Fixed:
 

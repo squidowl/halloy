@@ -1164,6 +1164,19 @@ Control if delivery of sent messages is to be confirmed (if the server supports 
 enabled = true
 ```
 
+#### `failed_after`
+
+How long (in seconds) without a confirmation (an echo of the sent message) before a message delivery is assumed to have failed.
+
+```toml
+# Type: positive integer
+# Values: any positive integer
+# Default: 10
+
+[servers.<name>.confirm_message_delivery]
+failed_after = 20
+```
+
 #### `exclude`
 
 [Exclusion conditions](/configuration/conditions.md) in which sent message

@@ -97,6 +97,7 @@ pub struct ChannelQueryLayout<'a> {
     pub prefix: &'a [PrefixMap],
     pub registry: &'a dyn metadata::Registry,
     pub confirm_message_delivery: bool,
+    pub message_delivery_failed_after: i64,
     pub can_send_replies: bool,
     pub can_send_reactions: bool,
     pub can_send_unreactions: bool,
@@ -323,7 +324,7 @@ impl<'a> ChannelQueryLayout<'a> {
             && command.is_some() // Prevent messages migrated from older history format from appearing as not sent
             && self.confirm_message_delivery
             && Timestamp::now().duration_since(at.unwrap_or(message.time.utc))
-                > SignedDuration::from_secs(10)
+                > SignedDuration::from_secs(self.message_delivery_failed_after)
         {
             true
         } else {

@@ -1,5 +1,6 @@
 use data::buffer::{self, BuffersContext};
 use data::client::{self, ClientsContext};
+use data::config::server::DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT;
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
@@ -83,6 +84,12 @@ pub fn view<'a>(
                     .confirm_message_delivery
                     .is_target_query_included(query, server, casemapping)
             });
+    let message_delivery_failed_after = clients
+        .get_server_config(server)
+        .map_or(DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT, |server_config| {
+            server_config.confirm_message_delivery.failed_after
+        })
+        .into();
     let our_nick = clients.nickname(server);
     let our_user = our_nick.cloned().map(User::from);
     let show_typing = clients.get_server_show_typing(server);
@@ -108,6 +115,7 @@ pub fn view<'a>(
         prefix,
         registry,
         confirm_message_delivery,
+        message_delivery_failed_after,
         can_send_reactions,
         can_send_unreactions,
         can_redact,
