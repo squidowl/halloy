@@ -2978,7 +2978,7 @@ dependencies = [
  "url",
  "uuid",
  "windows_exe_info",
- "zbus 5.19.0",
+ "zbus 6.3.0",
 ]
 
 [[package]]
@@ -10915,6 +10915,7 @@ dependencies = [
  "serde",
  "serde_repr",
  "socket2 0.6.5",
+ "tokio",
  "uds_windows",
  "uuid",
  "windows-sys 0.61.2",

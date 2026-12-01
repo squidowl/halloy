@@ -159,7 +159,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "5.14.0", default-features = false, features = ["tokio"] }
+zbus = { version = "6.3", default-features = false, features = ["tokio"] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0.2"
