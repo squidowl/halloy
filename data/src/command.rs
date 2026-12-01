@@ -7,7 +7,7 @@ use irc::proto::{self, tags};
 use itertools::Itertools;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{self, Upstream};
@@ -1836,18 +1836,18 @@ fn validated_timestamp(timestamp: &str) -> Option<Timestamp> {
 
     // Allow omitted offset, by assuming it's the local timezone.
     if let Ok(date_time) = DateTime::from_str(timestamp)
-        .and_then(|date_time| date_time.to_zoned(TimeZone::system()))
+        .and_then(|date_time| date_time.to_zoned_datetime(TimeZone::system()))
         .as_ref()
-        .map(Zoned::timestamp)
+        .map(ZonedDateTime::timestamp)
     {
         return Some(date_time);
     }
 
     // Allow omitted time, which will be assumed to be midnight.
     Date::from_str(timestamp)
-        .and_then(|date| date.to_zoned(TimeZone::system()))
+        .and_then(|date| date.to_zoned_datetime(TimeZone::system()))
         .as_ref()
-        .map(Zoned::timestamp)
+        .map(ZonedDateTime::timestamp)
         .ok()
 }
 
@@ -2164,7 +2164,7 @@ fn fmt_channel_name_requirements(chantypes: &[char]) -> String {
 mod tests {
     use jiff::civil::date;
     use jiff::tz::TimeZone;
-    use jiff::{Timestamp, Zoned};
+    use jiff::{Timestamp, ZonedDateTime};
 
     use super::{
         AutoFormat, Command, Error, Internal, isupport, parse,
@@ -2352,35 +2352,35 @@ mod tests {
                 "1973-11-29T21:33:09",
                 date(1973, 11, 29)
                     .at(21, 33, 9, 0)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
             (
                 "1973-11-29T21:33",
                 date(1973, 11, 29)
                     .at(21, 33, 0, 0)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
             (
                 "1973-11-29T21",
                 date(1973, 11, 29)
                     .at(21, 0, 0, 0)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
             (
                 "1973-11-29",
                 date(1973, 11, 29)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
         ];

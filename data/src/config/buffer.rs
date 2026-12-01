@@ -1093,7 +1093,7 @@ impl Buffer {
         Some(
             self.timestamp.brackets.format(
                 timestamp
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .strftime(&self.timestamp.format),
             ),
         )
@@ -1114,7 +1114,7 @@ impl Buffer {
                 .format(format!(
                     "{}",
                     end_timestamp
-                        .to_zoned(TimeZone::system())
+                        .to_zoned_datetime(TimeZone::system())
                         .strftime(&self.timestamp.format)
                 ))
                 .to_string(),
@@ -1129,7 +1129,7 @@ impl Buffer {
             self.timestamp.context_menu_format.as_ref()
         {
             timestamp
-                .to_zoned(TimeZone::system())
+                .to_zoned_datetime(TimeZone::system())
                 .strftime(context_menu_format)
                 .to_string()
         } else if let Ok(formatter) = DateTimeFormatter::try_new(
@@ -1139,13 +1139,13 @@ impl Buffer {
             formatter
                 .format(
                     &ZonedDateTime::<Iso, TimeZoneInfo<AtTime>>::convert_from(
-                        &timestamp.to_zoned(TimeZone::system()),
+                        &timestamp.to_zoned_datetime(TimeZone::system()),
                     ),
                 )
                 .to_string()
         } else {
             timestamp
-                .to_zoned(TimeZone::system())
+                .to_zoned_datetime(TimeZone::system())
                 .strftime("%D")
                 .to_string()
         }
@@ -1154,7 +1154,7 @@ impl Buffer {
     pub fn format_copy_timestamp(&self, timestamp: &Timestamp) -> String {
         if let Some(copy_format) = &self.timestamp.copy_format {
             timestamp
-                .to_zoned(TimeZone::system())
+                .to_zoned_datetime(TimeZone::system())
                 .strftime(copy_format)
                 .to_string()
         } else {

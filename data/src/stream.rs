@@ -14,7 +14,7 @@ use irc::proto::{self, Command, command};
 use irc::{CodecLog, Connection, codec, connection};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use tokio::fs::{self, File};
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::time::{self, Instant, Interval, MissedTickBehavior};
@@ -929,8 +929,12 @@ impl LogWriter {
         let now = Timestamp::now();
 
         let today = match config.timestamp {
-            config::logs::Timestamp::Local => now.to_zoned(TimeZone::system()),
-            config::logs::Timestamp::Utc => now.to_zoned(TimeZone::UTC),
+            config::logs::Timestamp::Local => {
+                now.to_zoned_datetime(TimeZone::system())
+            }
+            config::logs::Timestamp::Utc => {
+                now.to_zoned_datetime(TimeZone::UTC)
+            }
         }
         .date();
 
@@ -970,11 +974,14 @@ impl LogWriter {
     ) -> String {
         let received_at_zoned = match config.timestamp {
             config::logs::Timestamp::Local => {
-                received_at.to_zoned(TimeZone::system())
+                received_at.to_zoned_datetime(TimeZone::system())
             }
-            config::logs::Timestamp::Utc => received_at.to_zoned(TimeZone::UTC),
+            config::logs::Timestamp::Utc => {
+                received_at.to_zoned_datetime(TimeZone::UTC)
+            }
         };
-        let received_at = Zoned::strftime(&received_at_zoned, "%H:%M:%S%.3f");
+        let received_at =
+            ZonedDateTime::strftime(&received_at_zoned, "%H:%M:%S%.3f");
 
         let (direction, divider, message_content) = match config.format {
             IrcProtocolLogFormat::Halloy => match message {

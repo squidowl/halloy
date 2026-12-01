@@ -12,7 +12,7 @@ mod windows;
 
 /// This format is for use with IRCv3 features that utilize timestamps (e.g.
 /// chathistory) and is expected to be used directly with Timestamp (or UTC
-/// Zoned).
+/// ZonedDateTime).
 pub const RFC3339_WITH_MILLIS: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 
 /// Returns None if the time cannot be represented in the RFC 2822 format (e.g.
@@ -31,7 +31,7 @@ pub fn rfc2822_from_timestamp(
     timestamp: Timestamp,
     time_zone: TimeZone,
 ) -> Result<String, jiff::Error> {
-    rfc2822::to_string(&timestamp.to_zoned(time_zone))
+    rfc2822::to_string(&timestamp.to_zoned_datetime(time_zone))
 }
 
 pub fn system_locale() -> Locale {
