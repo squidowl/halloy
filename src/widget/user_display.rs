@@ -423,6 +423,9 @@ impl UserDisplayData {
         width
     }
 
+    /// Truncates the user display such that the maximum nominal length (in
+    /// graphemes) is `truncation_length`.  A bot icon (if present) is treated
+    /// as two graphemes.
     pub fn truncate(
         &self,
         truncation_length: usize,

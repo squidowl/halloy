@@ -5,7 +5,7 @@ use data::buffer::{self, Buffer};
 use data::config::actions::NotificationAction;
 use data::config::notification;
 use data::user::Nick;
-use data::{Config, Notification, Server, User, list_format};
+use data::{Config, Notification, Server, User, format};
 use hashbrown::HashMap;
 use iced::Task;
 use jiff::{SignedDuration, Timestamp};
@@ -167,7 +167,7 @@ impl Notifications {
                     }
                     .to_string(),
                     None,
-                    list_format::join(
+                    format::join(
                         &targets.iter().map(User::as_str).collect::<Vec<_>>(),
                     ),
                     vec![],
@@ -182,7 +182,7 @@ impl Notifications {
                     }
                     .to_string(),
                     None,
-                    list_format::join(
+                    format::join(
                         &targets.iter().map(Nick::as_str).collect::<Vec<_>>(),
                     ),
                     vec![],

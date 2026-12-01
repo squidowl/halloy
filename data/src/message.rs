@@ -37,8 +37,8 @@ use crate::server::Server;
 use crate::time::rfc2822_from_seconds;
 use crate::user::{ChannelUsers, Nick};
 use crate::{
-    Config, User, buffer, command, ctcp, history, isupport, list_format,
-    message, target,
+    Config, User, buffer, command, ctcp, format, history, isupport, message,
+    target,
 };
 
 // References:
@@ -3978,7 +3978,7 @@ fn monitored_targets_text(targets: Vec<String>) -> Option<String> {
     } else if targets.len() == 1 {
         Some(format!("User {} is", targets.first()?))
     } else {
-        Some(format!("Users {} are", list_format::join(&targets)))
+        Some(format!("Users {} are", format::join(&targets)))
     }
 }
 
