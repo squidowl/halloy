@@ -5,8 +5,8 @@ use hashbrown::HashMap;
 use iced::Color;
 use serde::Deserialize;
 
+use crate::User;
 use crate::target::{Channel, Query, Target, TargetRef};
-use crate::{Url, User};
 
 type Metadata = HashMap<String, String>;
 
@@ -92,9 +92,9 @@ pub trait Registry {
         self.get_user(target, Color)
             .and_then(|s| Color::from_str(s).ok())
     }
-    fn homepage(&self, target: &Query) -> Option<Url> {
+    fn homepage(&self, target: &Query) -> Option<url::Url> {
         self.get_user(target, Homepage)
-            .and_then(|s| Url::from_str(s).ok())
+            .and_then(|s| url::Url::parse(s).ok())
     }
     fn status(&self, target: &Query) -> Option<&str> {
         self.get_user(target, Status)
