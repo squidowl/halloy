@@ -1,55 +1,15 @@
+#[cfg(not(target_os = "macos"))]
 use futures::stream::BoxStream;
+#[cfg(not(target_os = "macos"))]
 use iced::advanced::subscription::{self, Hasher};
+#[cfg(not(target_os = "macos"))]
 use iced::{self, Subscription};
 
 #[cfg(target_os = "macos")]
-pub fn listen() -> Subscription<String> {
-    use futures::stream::StreamExt;
-    use iced::advanced::graphics::futures::subscription::{
-        Event, MacOS, PlatformSpecific,
-    };
+mod macos;
 
-    struct OnUrl;
-
-    impl subscription::Recipe for OnUrl {
-        type Output = String;
-
-        fn hash(&self, state: &mut Hasher) {
-            use std::hash::Hash;
-
-            struct Marker;
-            std::any::TypeId::of::<Marker>().hash(state);
-        }
-
-        fn stream(
-            self: Box<Self>,
-            input: subscription::EventStream,
-        ) -> BoxStream<'static, Self::Output> {
-            input
-                .filter_map(move |event| {
-                    if let Event::Interaction { status, .. } = &event
-                        && *status == iced::event::Status::Captured
-                    {
-                        return futures::future::ready(None);
-                    }
-
-                    let result = match event {
-                        Event::PlatformSpecific(event) => match event {
-                            PlatformSpecific::MacOS(macos) => match macos {
-                                MacOS::ReceivedUrl(url) => Some(url),
-                            },
-                        },
-                        _ => None,
-                    };
-
-                    futures::future::ready(result)
-                })
-                .boxed()
-        }
-    }
-
-    subscription::from_recipe(OnUrl)
-}
+#[cfg(target_os = "macos")]
+pub use macos::listen;
 
 #[cfg(not(target_os = "macos"))]
 pub fn listen() -> Subscription<String> {
