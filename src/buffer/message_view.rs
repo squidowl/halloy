@@ -36,8 +36,8 @@ use crate::widget::reaction_row::{has_visible_reactions, reaction_row};
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
     Element, Marker, Renderer, decorate, message_content, message_marker,
-    notify_visibility, preview_content, reply_preview_content, selectable_text,
-    tooltip,
+    notify_visibility, preview_content, reply_preview_content,
+    selectable_rich_text, selectable_text, tooltip,
 };
 use crate::{Theme, font, icon, theme};
 
@@ -2214,7 +2214,7 @@ fn open_in_browser_action<'a>(
                   renderer: &Renderer,
                   shell: &mut Shell<'_, Message>,
                   viewport: &Rectangle| {
-                match &event {
+                match event {
                     Event::Keyboard(keyboard::Event::ModifiersChanged(
                         modifiers,
                     )) => {
@@ -2223,13 +2223,12 @@ fn open_in_browser_action<'a>(
                     Event::Mouse(mouse::Event::ButtonPressed {
                         button,
                         modifiers,
-                    }) if match button {
-                        mouse::Button::Left => {
-                            modifiers.command() || modifiers.shift()
-                        }
-                        mouse::Button::Middle => true,
-                        _ => false,
-                    } && cursor.is_over(layout.bounds()) =>
+                    }) if cursor.is_over(layout.bounds())
+                        && (*button == mouse::Button::Middle
+                            || *button == mouse::Button::Left
+                                && selectable_rich_text::is_modified(
+                                    *modifiers,
+                                )) =>
                     {
                         shell.publish(on_press.clone());
                         shell.capture_event();
@@ -2253,7 +2252,7 @@ fn open_in_browser_action<'a>(
                   cursor: mouse::Cursor,
                   viewport: &Rectangle,
                   renderer: &Renderer| {
-                if (state.command() || state.shift())
+                if selectable_rich_text::is_modified(*state)
                     && cursor.is_over(layout.bounds())
                 {
                     mouse::Interaction::Pointer
