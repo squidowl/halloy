@@ -5,7 +5,7 @@ use std::{env, mem, panic, thread};
 use data::config;
 pub use data::log::{Error, Record};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use log::Log;
 use tokio::sync::mpsc as tokio_mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -77,12 +77,12 @@ fn file_dispatch(
         fern::Dispatch::new()
             .format(move |out, message, record| {
                 let zoned = match config.file_timestamp {
-                    config::logs::Timestamp::Local => Zoned::now(),
+                    config::logs::Timestamp::Local => ZonedDateTime::now(),
                     config::logs::Timestamp::Utc => {
-                        Zoned::now().with_time_zone(TimeZone::UTC)
+                        ZonedDateTime::now().with_time_zone(TimeZone::UTC)
                     }
                 };
-                let timestamp = Zoned::strftime(&zoned, "%H:%M:%S%.3f");
+                let timestamp = ZonedDateTime::strftime(&zoned, "%H:%M:%S%.3f");
 
                 if message
                     .as_str()

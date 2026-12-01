@@ -45,7 +45,7 @@ impl Time {
     }
 
     pub fn system_date(&self) -> Date {
-        self.utc.to_zoned(TimeZone::system()).date()
+        self.utc.to_zoned_datetime(TimeZone::system()).date()
     }
 }
 

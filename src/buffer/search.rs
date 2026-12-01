@@ -13,7 +13,7 @@ use iced::widget::{
     text, text_input,
 };
 use iced::{ContentFit, Length, Task, padding};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use tokio::time;
 
@@ -406,7 +406,7 @@ pub fn view<'a>(
         .format
         .as_ref()
         .is_some_and(|format| !has_year(format));
-    let this_year = Zoned::now().year();
+    let this_year = ZonedDateTime::now().year();
     let mut last_date = None;
     let mut rows = vec![];
 

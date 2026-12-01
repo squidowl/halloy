@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::{fs, io};
 
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::config::logs::LevelFilter;
@@ -11,13 +11,14 @@ use crate::{config, environment};
 
 pub fn file(timestamp: config::logs::Timestamp) -> Result<fs::File, Error> {
     let zoned = match timestamp {
-        config::logs::Timestamp::Local => Zoned::now(),
+        config::logs::Timestamp::Local => ZonedDateTime::now(),
         config::logs::Timestamp::Utc => {
-            Zoned::now().with_time_zone(TimeZone::UTC)
+            ZonedDateTime::now().with_time_zone(TimeZone::UTC)
         }
     };
     let path = dir()?.join(
-        Zoned::strftime(&zoned, "halloy.%Y-%m-%d-%H-%M-%S.log").to_string(),
+        ZonedDateTime::strftime(&zoned, "halloy.%Y-%m-%d-%H-%M-%S.log")
+            .to_string(),
     );
 
     Ok(fs::OpenOptions::new()
