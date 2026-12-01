@@ -75,7 +75,7 @@ idna = "1.1.0"
 unicode-security = "0.1.2"
 version-compare = "0.2"
 sanitize-filename = "0.6.0"
-jiff-icu = "0.2"
+jiff-icu = "1.0"
 icu_locale = { version = "2.4", features = ["serde"] }
 icu_datetime = "2.4"
 icu_calendar = "2.4"
