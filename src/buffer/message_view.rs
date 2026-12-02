@@ -36,8 +36,8 @@ use crate::widget::reaction_row::{has_visible_reactions, reaction_row};
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
     Element, Marker, Renderer, decorate, message_content, message_marker,
-    notify_visibility, preview_content, reply_preview_content,
-    selectable_rich_text, selectable_text, tooltip,
+    notify_visibility, preview_content, reply_preview_content, selectable_text,
+    tooltip,
 };
 use crate::{Theme, font, icon, theme};
 
@@ -2224,11 +2224,9 @@ fn open_in_browser_action<'a>(
                         button,
                         modifiers,
                     }) if cursor.is_over(layout.bounds())
-                        && (*button == mouse::Button::Middle
-                            || *button == mouse::Button::Left
-                                && selectable_rich_text::is_modified(
-                                    *modifiers,
-                                )) =>
+                        && message_content::opens_in_browser(
+                            *button, *modifiers,
+                        ) =>
                     {
                         shell.publish(on_press.clone());
                         shell.capture_event();
@@ -2252,7 +2250,7 @@ fn open_in_browser_action<'a>(
                   cursor: mouse::Cursor,
                   viewport: &Rectangle,
                   renderer: &Renderer| {
-                if selectable_rich_text::is_modified(*state)
+                if message_content::is_open_in_browser_modifier(*state)
                     && cursor.is_over(layout.bounds())
                 {
                     mouse::Interaction::Pointer

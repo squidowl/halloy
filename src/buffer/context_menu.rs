@@ -1501,7 +1501,9 @@ fn user_metadata<'a>(
                         .link(message::Link::Url(url.as_str().to_string())),
                         span(format!(" ({key})")),
                     ])
-                    .on_link(Message::Link)
+                    .on_link(|link, click| {
+                        click.is_primary().then(|| Message::Link(link))
+                    })
                     .style(theme::selectable_text::secondary)
                     .font_maybe(
                         theme::font_style::secondary(theme).map(font::get),

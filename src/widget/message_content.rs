@@ -4,11 +4,27 @@ use data::target::Query;
 use data::{Config, Server, User, isupport, message, metadata, target};
 use iced::widget::text::Span;
 use iced::widget::{button, span};
-use iced::{Color, Length, border};
+use iced::{Color, Length, border, keyboard, mouse};
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::selectable_rich_text::Click;
 use super::{Element, Renderer, selectable_rich_text, selectable_text};
 use crate::{Theme, font, theme};
+
+pub fn is_open_in_browser_modifier(modifiers: keyboard::Modifiers) -> bool {
+    modifiers.command() || modifiers.shift()
+}
+
+pub fn opens_in_browser(
+    button: mouse::Button,
+    modifiers: keyboard::Modifiers,
+) -> bool {
+    match button {
+        mouse::Button::Middle => true,
+        mouse::Button::Left => is_open_in_browser_modifier(modifiers),
+        _ => false,
+    }
+}
 
 pub fn message_content<'a, M: 'a + std::clone::Clone>(
     content: &'a message::Content,
@@ -436,18 +452,26 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                     })
                     .collect::<Vec<_>>(),
             )
-            .on_link(on_link)
-            .on_link_modified(move |link| match link {
-                message::Link::Url(url)
-                | message::Link::ExpandMessage(
-                    ..,
-                    Some(message::LinkContext::Url(url)),
-                )
-                | message::Link::ContractMessage(
-                    ..,
-                    Some(message::LinkContext::Url(url)),
-                ) => Some(on_modified_url(url)),
-                _ => None,
+            .on_link(move |link, click| {
+                if let Click::Mouse { button, modifiers } = click
+                    && opens_in_browser(button, modifiers)
+                {
+                    match link {
+                        message::Link::Url(url)
+                        | message::Link::ExpandMessage(
+                            ..,
+                            Some(message::LinkContext::Url(url)),
+                        )
+                        | message::Link::ContractMessage(
+                            ..,
+                            Some(message::LinkContext::Url(url)),
+                        ) => return Some(on_modified_url(url)),
+                        // default action
+                        _ => {}
+                    }
+                }
+
+                click.is_primary().then(|| on_link(link))
             })
             .font_maybe(font_style(theme).map(font::get))
             .style(style);
