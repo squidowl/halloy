@@ -363,13 +363,18 @@ impl Target {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Direction {
-    Sent { command: Option<command::Irc> },
-    Received { is_echo: bool },
+    Sent {
+        command: Option<command::Irc>,
+        at: Option<Timestamp>,
+    },
+    Received {
+        is_echo: bool,
+    },
 }
 
 impl Direction {
     pub fn as_command(&self) -> Option<&command::Irc> {
-        if let Direction::Sent { command } = self {
+        if let Direction::Sent { command, .. } = self {
             command.as_ref()
         } else {
             None
@@ -377,7 +382,7 @@ impl Direction {
     }
 
     pub fn as_command_mut(&mut self) -> Option<&mut command::Irc> {
-        if let Direction::Sent { command } = self {
+        if let Direction::Sent { command, .. } = self {
             command.as_mut()
         } else {
             None
@@ -417,7 +422,7 @@ impl Message {
     }
 
     pub fn has_command(&self) -> bool {
-        matches!(&self.direction, Direction::Sent { command } if command.is_some())
+        matches!(&self.direction, Direction::Sent { command, .. } if command.is_some())
     }
 
     pub fn as_command(&self) -> Option<&command::Irc> {
@@ -586,7 +591,10 @@ impl Message {
         Message {
             history_id: history::Id::default(),
             time,
-            direction: Direction::Sent { command },
+            direction: Direction::Sent {
+                command,
+                at: Some(Timestamp::now()),
+            },
             target,
             source,
             content,
@@ -647,7 +655,10 @@ impl Message {
             inner: Message {
                 history_id: history::Id::default(),
                 time: Time::client(Timestamp::now()),
-                direction: Direction::Sent { command: None },
+                direction: Direction::Sent {
+                    command: None,
+                    at: Some(Timestamp::now()),
+                },
                 source: Source::Action(None),
                 target: Target::Query {
                     query: query.clone(),
