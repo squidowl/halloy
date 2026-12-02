@@ -169,10 +169,10 @@ embed-resource = "3.0.2"
 windows_exe_info = "0.4"
 
 [patch.crates-io]
-iced = { git = "https://github.com/squidowl/iced", rev = "54d651d53e83deeecc1806ebd96fa16ceb36c368" }
-iced_core = { git = "https://github.com/squidowl/iced", rev = "54d651d53e83deeecc1806ebd96fa16ceb36c368" }
-iced_winit = { git = "https://github.com/squidowl/iced", rev = "54d651d53e83deeecc1806ebd96fa16ceb36c368" }
-iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "54d651d53e83deeecc1806ebd96fa16ceb36c368" }
+iced = { git = "https://github.com/squidowl/iced", rev = "9624b0e0dc86f344ed42848e1166382ae7e1a7af" }
+iced_core = { git = "https://github.com/squidowl/iced", rev = "9624b0e0dc86f344ed42848e1166382ae7e1a7af" }
+iced_winit = { git = "https://github.com/squidowl/iced", rev = "9624b0e0dc86f344ed42848e1166382ae7e1a7af" }
+iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "9624b0e0dc86f344ed42848e1166382ae7e1a7af" }
 
 [patch."https://github.com/hecrj/cosmic-text.git"]
 cosmic-text = { git = "https://github.com/squidowl/cosmic-text", rev = "f959ab5f753a911ce3c3649c22494b07da5d5340" }
