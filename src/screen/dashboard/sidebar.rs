@@ -1384,7 +1384,7 @@ impl Entry {
                     if supports_detach {
                         entries.push(Detach);
                     }
-                    entries.push(Part);
+                    entries.extend([Part, Leave]);
                 }
                 _ => entries.push(Leave),
             }

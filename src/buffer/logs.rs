@@ -172,6 +172,7 @@ impl Logs {
                         Some(Event::ContextMenu(event))
                     }
                     scroll_view::Event::OpenBuffer(_, _, _) => None,
+                    scroll_view::Event::ShowBuffer(_, _, _) => None,
                     scroll_view::Event::GoToMessage(..) => None,
                     scroll_view::Event::RequestOlderChathistory => None,
                     scroll_view::Event::PreviewChanged => None,

@@ -436,6 +436,14 @@ impl Channel {
                         server,
                         vec![(target, buffer_action)],
                     )),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    )),
                     scroll_view::Event::GoToMessage(
                         buffer,
                         history_id,
@@ -657,6 +665,14 @@ impl Channel {
                         channel,
                         buffer_action,
                     ) => Event::OpenBuffers(
+                        server,
+                        vec![(Target::Channel(channel), buffer_action)],
+                    ),
+                    topic::Event::ShowChannel(
+                        server,
+                        channel,
+                        buffer_action,
+                    ) => Event::ShowBuffers(
                         server,
                         vec![(Target::Channel(channel), buffer_action)],
                     ),

@@ -4017,7 +4017,7 @@ pub enum MessageLink {
 
 #[derive(Debug, Clone)]
 pub enum Link {
-    Channel(Server, target::Channel, Option<BufferAction>),
+    Channel(Server, target::Channel, Option<BufferAction>, bool),
     Url(String),
     User(Server, User),
     GoToMessage(buffer::Upstream, MessageLink, Option<BufferAction>),
@@ -4038,7 +4038,7 @@ impl Link {
             Link::ExpandMessage(_, _, link_context)
             | Link::ContractMessage(_, _, link_context) => {
                 *link_context = match other {
-                    Link::Channel(server, channel, _)
+                    Link::Channel(server, channel, ..)
                     | Link::GoToMessage(
                         buffer::Upstream::Channel(server, channel),
                         _,

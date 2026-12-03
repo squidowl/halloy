@@ -125,7 +125,7 @@ impl<'a> Context<'a> {
                 Some(message::LinkContext::Url(url)),
             ) => into_url_context
                 .map(|into_url_context| Context::Url(into_url_context(url))),
-            message::Link::Channel(server, channel, _)
+            message::Link::Channel(server, channel, _, _)
             | message::Link::GoToMessage(
                 buffer::Upstream::Channel(server, channel),
                 _,
@@ -233,7 +233,7 @@ impl Entry {
             ) => {
                 into_url_list.map_or(vec![], |into_url_list| into_url_list(url))
             }
-            message::Link::Channel(server, channel, _)
+            message::Link::Channel(server, channel, _, _)
             | message::Link::GoToMessage(
                 buffer::Upstream::Channel(server, channel),
                 _,

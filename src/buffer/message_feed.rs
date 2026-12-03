@@ -25,6 +25,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffer(Server, Target, BufferAction),
+    ShowBuffer(Server, Target, BufferAction),
     GoToMessage(buffer::Upstream, message::MessageLink, BufferAction),
     OpenUrl(String),
     MarkAsRead,
@@ -493,6 +494,11 @@ impl MessageFeed {
                         target,
                         buffer_action,
                     ) => Some(Event::OpenBuffer(server, target, buffer_action)),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffer(server, target, buffer_action)),
                     scroll_view::Event::GoToMessage(
                         buffer,
                         message,

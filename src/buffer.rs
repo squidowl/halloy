@@ -641,10 +641,20 @@ impl Buffer {
                         server,
                         channel,
                         buffer_action,
-                    ) => Event::ShowBuffers(
-                        server,
-                        vec![(Target::Channel(channel), buffer_action)],
-                    ),
+                        join,
+                    ) => {
+                        if join {
+                            Event::OpenBuffers(
+                                server,
+                                vec![(Target::Channel(channel), buffer_action)],
+                            )
+                        } else {
+                            Event::ShowBuffers(
+                                server,
+                                vec![(Target::Channel(channel), buffer_action)],
+                            )
+                        }
+                    }
                     channel_discovery::Event::ContextMenu(event) => {
                         Event::ContextMenu(event)
                     }
@@ -674,6 +684,14 @@ impl Buffer {
                         target,
                         buffer_action,
                     ) => Event::OpenBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    ),
+                    search::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Event::ShowBuffers(
                         server,
                         vec![(target, buffer_action)],
                     ),
@@ -1493,6 +1511,9 @@ fn map_message_feed_event(
         message_feed::Event::ContextMenu(event) => Event::ContextMenu(event),
         message_feed::Event::OpenBuffer(server, target, buffer_action) => {
             Event::OpenBuffers(server, vec![(target, buffer_action)])
+        }
+        message_feed::Event::ShowBuffer(server, target, buffer_action) => {
+            Event::ShowBuffers(server, vec![(target, buffer_action)])
         }
         message_feed::Event::GoToMessage(buffer, message, buffer_action) => {
             Event::GoToMessage(buffer, message, buffer_action)

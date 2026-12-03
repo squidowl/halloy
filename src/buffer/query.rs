@@ -358,6 +358,14 @@ impl Query {
                         server,
                         vec![(target, buffer_action)],
                     )),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    )),
                     scroll_view::Event::GoToMessage(..) => None,
                     scroll_view::Event::RequestOlderChathistory => {
                         Some(Event::RequestOlderChathistory)

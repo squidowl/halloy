@@ -1731,7 +1731,7 @@ impl Command {
                 "For each user in the list being monitored, get the current status",
             ),
             "msg" => Cow::Borrowed(
-                "Open a pane with a target and send an optional message",
+                "Open a pane with target(s) and send an optional message, joining target channel(s)",
             ),
             "notice" => Cow::Borrowed("Send a notice message to a target"),
             "nick" => Cow::Owned(format!("Change your nickname on {server}")),
