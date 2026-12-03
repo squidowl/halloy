@@ -2453,6 +2453,14 @@ impl Dashboard {
                     if let Target::Channel(channel) = &target
                         && !clients.contains_channel(&server, channel)
                     {
+                        storage.show_in_sidebar(
+                            history::Kind::Channel(
+                                server.clone(),
+                                channel.clone(),
+                            ),
+                            true,
+                        );
+
                         clients.request_latest_chathistory(
                             &server,
                             target.clone(),
