@@ -15,6 +15,8 @@ Fixed:
 - Sent messages no longer briefly appear above the latest received messages when the server clock is ahead
 - Typing indicator only animates when window is focused
 - Utilize ISUPPORT parameters when parsing mode characters
+- End key scrolls to the end of the config file in config editor
+- Home/end keys scroll to the start/end of the channel discovery and search buffers
 
 Changed:
 
@@ -31,6 +33,7 @@ Changed:
 Thanks:
 
 - Contributions: @auronandace, @sjm42, @kasper93, @furudean
+- Bug reports: @makoConstruct
 - Feature requests: @sebbu2
 
 # 2026.10 (2026-11-03)
