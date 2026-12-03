@@ -7,6 +7,7 @@ Added:
 - Sidebar typing indicators for channels
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
+- Support for post-quantum TLSv1.3 handshakes using the `aws-lc` crate
 
 Fixed:
 
@@ -27,6 +28,10 @@ Changed:
 - `buffer.typing_indicator` is now aliased to `buffer.typing`
 - `sidebar.typing_indicator` is now aliased to `sidebar.typing`
 - Automated dimming formula to produce more legible (i.e. less dimmed) colors for more themes;  dimming can be manually set with settings `buffer.nickname.away.dimmed`, `buffer.nickname.offline.dimmed`, `buffer.server_messages.default.dimmed`, etc
+
+Removed:
+
+- Support for TLSv1.2
 
 Thanks:
 

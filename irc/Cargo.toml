@@ -29,14 +29,15 @@ async-http-proxy = { version = "1.2.5", features = [
     "basic-auth",
 ] }
 fast-socks5 = "1.0.0"
-tokio-rustls = { version = "0.26.0", default-features = false, features = [
-    "tls12",
-    "ring",
-] }
+tokio-rustls = { version = "0.26.0" }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
     "handshake",
 ] }
 rustls-platform-verifier = "0.7.1"
+
+[dependencies.rustls]
+version = "*"
+features = [ "std", "aws_lc_rs", "prefer-post-quantum" ]
 
 [dependencies.proto]
 path = "proto"
