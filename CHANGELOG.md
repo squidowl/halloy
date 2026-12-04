@@ -38,10 +38,11 @@ Changed:
 - Sidebar "Leave channel" now parts without closing the buffer
 - Selecting a channel in channel discovery shows its history without joining
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
+- TLS now uses AWS-LC and prefers hybrid `X25519MLKEM768` for TLS 1.3. Classical TLS 1.3 and TLS 1.2 remain supported. DEBUG logs show the negotiated TLS parameters.
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold
+- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler
 - Bug reports: @makoConstruct
 - Feature requests: @sebbu2, @Victorious3
 
