@@ -129,6 +129,7 @@ pub struct VisibleMessageRange {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffer(Server, Target, BufferAction),
+    ShowBuffer(Server, Target, BufferAction),
     GoToMessage(buffer::Upstream, message::MessageLink, BufferAction),
     RequestOlderChathistory,
     PreviewChanged,
@@ -1170,15 +1171,24 @@ impl State {
                 server,
                 channel,
                 buffer_action,
+                join,
             )) => {
                 return (
                     Task::none(),
                     buffer_action.map(|buffer_action| {
-                        Event::OpenBuffer(
-                            server,
-                            Target::Channel(channel),
-                            buffer_action,
-                        )
+                        if join {
+                            Event::OpenBuffer(
+                                server,
+                                Target::Channel(channel),
+                                buffer_action,
+                            )
+                        } else {
+                            Event::ShowBuffer(
+                                server,
+                                Target::Channel(channel),
+                                buffer_action,
+                            )
+                        }
                     }),
                 );
             }

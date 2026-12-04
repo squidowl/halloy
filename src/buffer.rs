@@ -81,6 +81,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffers(data::Server, Vec<(Target, BufferAction)>),
+    ShowBuffers(data::Server, Vec<(Target, BufferAction)>),
     OpenInternalBuffer(buffer::Internal),
     OpenServer(String),
     Reconnect(data::Server),
@@ -407,6 +408,9 @@ impl Buffer {
                     channel::Event::OpenBuffers(server, targets) => {
                         Event::OpenBuffers(server, targets)
                     }
+                    channel::Event::ShowBuffers(server, targets) => {
+                        Event::ShowBuffers(server, targets)
+                    }
                     channel::Event::OpenInternalBuffer(buffer) => {
                         Event::OpenInternalBuffer(buffer)
                     }
@@ -497,6 +501,9 @@ impl Buffer {
                     server::Event::OpenBuffers(server, targets) => {
                         Event::OpenBuffers(server, targets)
                     }
+                    server::Event::ShowBuffers(server, targets) => {
+                        Event::ShowBuffers(server, targets)
+                    }
                     server::Event::LeaveBuffers(targets, reason) => {
                         Event::LeaveBuffers(targets, reason)
                     }
@@ -553,6 +560,9 @@ impl Buffer {
                     }
                     query::Event::OpenBuffers(server, targets) => {
                         Event::OpenBuffers(server, targets)
+                    }
+                    query::Event::ShowBuffers(server, targets) => {
+                        Event::ShowBuffers(server, targets)
                     }
                     query::Event::OpenInternalBuffer(buffer) => {
                         Event::OpenInternalBuffer(buffer)
@@ -631,10 +641,20 @@ impl Buffer {
                         server,
                         channel,
                         buffer_action,
-                    ) => Event::OpenBuffers(
-                        server,
-                        vec![(Target::Channel(channel), buffer_action)],
-                    ),
+                        join,
+                    ) => {
+                        if join {
+                            Event::OpenBuffers(
+                                server,
+                                vec![(Target::Channel(channel), buffer_action)],
+                            )
+                        } else {
+                            Event::ShowBuffers(
+                                server,
+                                vec![(Target::Channel(channel), buffer_action)],
+                            )
+                        }
+                    }
                     channel_discovery::Event::ContextMenu(event) => {
                         Event::ContextMenu(event)
                     }
@@ -664,6 +684,14 @@ impl Buffer {
                         target,
                         buffer_action,
                     ) => Event::OpenBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    ),
+                    search::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Event::ShowBuffers(
                         server,
                         vec![(target, buffer_action)],
                     ),
@@ -1483,6 +1511,9 @@ fn map_message_feed_event(
         message_feed::Event::ContextMenu(event) => Event::ContextMenu(event),
         message_feed::Event::OpenBuffer(server, target, buffer_action) => {
             Event::OpenBuffers(server, vec![(target, buffer_action)])
+        }
+        message_feed::Event::ShowBuffer(server, target, buffer_action) => {
+            Event::ShowBuffers(server, vec![(target, buffer_action)])
         }
         message_feed::Event::GoToMessage(buffer, message, buffer_action) => {
             Event::GoToMessage(buffer, message, buffer_action)

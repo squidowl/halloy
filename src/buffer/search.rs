@@ -36,6 +36,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffer(Server, Target, BufferAction),
+    ShowBuffer(Server, Target, BufferAction),
     GoToMessage(buffer::Upstream, message::MessageLink, BufferAction),
     OpenUrl(String),
 }
@@ -350,13 +351,21 @@ fn feed_event(message: scroll_view::Message, config: &Config) -> Option<Event> {
                     buffer_action.unwrap_or_default(),
                 ))
             }
-            message::Link::Channel(server, channel, buffer_action) => {
+            message::Link::Channel(server, channel, buffer_action, join) => {
                 buffer_action.map(|buffer_action| {
-                    Event::OpenBuffer(
-                        server,
-                        Target::Channel(channel),
-                        buffer_action,
-                    )
+                    if join {
+                        Event::OpenBuffer(
+                            server,
+                            Target::Channel(channel),
+                            buffer_action,
+                        )
+                    } else {
+                        Event::ShowBuffer(
+                            server,
+                            Target::Channel(channel),
+                            buffer_action,
+                        )
+                    }
                 })
             }
             message::Link::Url(url) => Some(Event::OpenUrl(url)),

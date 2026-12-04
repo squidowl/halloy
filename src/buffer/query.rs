@@ -27,6 +27,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffers(Server, Vec<(Target, BufferAction)>),
+    ShowBuffers(Server, Vec<(Target, BufferAction)>),
     OpenInternalBuffer(buffer::Internal),
     OpenServer(String),
     Reconnect(Server),
@@ -357,6 +358,14 @@ impl Query {
                         server,
                         vec![(target, buffer_action)],
                     )),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    )),
                     scroll_view::Event::GoToMessage(..) => None,
                     scroll_view::Event::RequestOlderChathistory => {
                         Some(Event::RequestOlderChathistory)
@@ -441,6 +450,10 @@ impl Query {
                         server,
                         targets,
                     }) => (command, Some(Event::OpenBuffers(server, targets))),
+                    Some(input_view::Event::ShowBuffers {
+                        server,
+                        targets,
+                    }) => (command, Some(Event::ShowBuffers(server, targets))),
                     Some(input_view::Event::LeaveBuffers {
                         targets,
                         reason,

@@ -256,6 +256,11 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                             .buffer
                                             .click_channel_name
                                             .buffer_action(),
+                                        config
+                                            .actions
+                                            .buffer
+                                            .click_channel_name
+                                            .join(),
                                     ))
                             }
                             data::message::Fragment::User(user, text) => {

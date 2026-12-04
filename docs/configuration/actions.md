@@ -16,41 +16,107 @@ click_nickname = "replace-pane"
 
 ### `click_channel_name`
 
-Action when clicking on a channel name in a pane. `"new-pane"` opens a new pane each time. `"replace-pane"` replaces the focused pane with the clicked channel. `"new-window"` opens a new window each time. `"no-action"` or `"noop"` will ignore clicks on channel names.
+Channel name clicks in a pane can be configured using `action` and `join` sub-settings.  To ignore clicks on the channel names in a pane set the entire setting to `"no-action"` or `"noop"`, like:
+
+```toml
+[actions.buffer]
+click_channel_name = "no-action"
+```
+
+#### `action`
+
+Action when clicking on a channel name in a pane. `"new-pane"` opens a new pane each time. `"replace-pane"` replaces the focused pane with the clicked channel. `"new-window"` opens a new window each time.
 
 ```toml
 # Type: string
-# Values: "new-pane", "replace-pane", "new-window", "no-action", "noop"
+# Values: "new-pane", "replace-pane", "new-window"
 # Default: "new-pane"
 
 [actions.buffer]
-click_channel_name = "new-pane"
+click_channel_name.action = "new-pane"
+```
+
+#### `join`
+
+Whether to join the channel when opening a pane for the channel.
+
+```toml
+# Type: bool
+# Values: true, false
+# Default: true
+
+[actions.buffer]
+click_channel_name.join = false
 ```
 
 ### `click_highlight`
 
-Action when clicking on the channel name of a highlight in the highlights buffer. `"new-pane"` opens a new pane each time. `"replace-pane"` replaces the focused pane with the buffer that contains the highlight. `"new-window"` opens a new window each time. `"no-action"` or `"noop"` will ignore clicks on the channel name of highlights.
+Channel name clicks on the channel name of a highlight in the highlights buffer can be configured using `action` and `join` sub-settings.  To ignore clicks on the channel names in a pane set the entire setting to `"no-action"` or `"noop"`, like:
+
+```toml
+[actions.buffer]
+click_highlight = "no-action"
+```
+
+#### `action`
+
+Action when clicking on the channel name of a highlight in the highlights buffer. `"new-pane"` opens a new pane each time. `"replace-pane"` replaces the focused pane with the clicked channel. `"new-window"` opens a new window each time.
 
 ```toml
 # Type: string
-# Values: "new-pane", "replace-pane", "new-window", "no-action", "noop"
+# Values: "new-pane", "replace-pane", "new-window"
 # Default: "new-pane"
 
 [actions.buffer]
-click_highlight = "new-pane"
+click_highlight.action = "new-pane"
+```
+
+#### `join`
+
+Whether to join the channel when opening a pane for the channel.
+
+```toml
+# Type: bool
+# Values: true, false
+# Default: true
+
+[actions.buffer]
+click_highlight.join = false
 ```
 
 ### `click_channel_discovery`
 
-Action when clicking on a channel name in the channel discovery pane. `"new-pane"` opens a new pane each time. `"replace-pane"` replaces the focused pane with the clicked channel. `"new-window"` opens a new window each time. `"no-action"` or `"noop"` will ignore clicks on the channel names in the channel discovery pane.
+Channel name clicks in the channel discovery pane can be configured using `action` and `join` sub-settings.  To ignore clicks on the channel names in the channel discovery pane set the entire setting to `"no-action"` or `"noop"`, like:
+
+```toml
+[actions.buffer]
+click_channel_discovery = "no-action"
+```
+
+#### `action`
+
+Action when clicking on a channel name in the channel discovery pane. `"new-pane"` opens a new pane each time. `"replace-pane"` replaces the focused pane with the clicked channel. `"new-window"` opens a new window each time.
 
 ```toml
 # Type: string
-# Values: "new-pane", "replace-pane", "new-window", "no-action", "noop"
+# Values: "new-pane", "replace-pane", "new-window"
 # Default: "new-pane"
 
 [actions.buffer]
-click_channel_discovery = "new-pane"
+click_channel_discovery.action = "new-pane"
+```
+
+#### `join`
+
+Whether to join the channel when opening a pane for the channel.
+
+```toml
+# Type: bool
+# Values: true, false
+# Default: true
+
+[actions.buffer]
+click_channel_discovery.join = false
 ```
 
 ### `click_nickname`

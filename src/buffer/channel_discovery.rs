@@ -28,7 +28,7 @@ pub enum Message {
 pub enum Event {
     SelectedServer(Server),
     OpenUrl(String),
-    OpenChannelForServer(data::Server, target::Channel, BufferAction),
+    OpenChannelForServer(data::Server, target::Channel, BufferAction, bool),
     ContextMenu(context_menu::Event),
     SendUnsafeList(Server),
 }
@@ -71,13 +71,19 @@ impl ChannelDiscovery {
                 message::Link::Url(url) => {
                     (Task::none(), Some(Event::OpenUrl(url)))
                 }
-                message::Link::Channel(server, channel, buffer_action) => (
+                message::Link::Channel(
+                    server,
+                    channel,
+                    buffer_action,
+                    join,
+                ) => (
                     Task::none(),
                     buffer_action.map(|buffer_action| {
                         Event::OpenChannelForServer(
                             server,
                             channel,
                             buffer_action,
+                            join,
                         )
                     }),
                 ),
@@ -288,6 +294,11 @@ fn channel_list_view<'a>(
                             .buffer
                             .click_channel_discovery
                             .buffer_action(),
+                        config
+                            .actions
+                            .buffer
+                            .click_channel_discovery
+                            .join(),
                     )),
             ])
             .on_link(Message::Link)
