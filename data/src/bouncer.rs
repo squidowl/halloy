@@ -5,7 +5,9 @@ use std::str::FromStr;
 use irc::proto::parse::{Error as ParseError, tagstr};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Eq, PartialEq, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Eq, PartialEq, Default, Serialize, Deserialize,
+)]
 pub enum NetworkState {
     Connected,
     Connecting,
@@ -43,12 +45,9 @@ pub struct BouncerNetwork {
     pub name: String,
 }
 
-// Compare network names case insensitively, then case sensitively, then by ID.
 impl Ord for BouncerNetwork {
     fn cmp(&self, other: &Self) -> Ordering {
-        crate::string::cmp_ignore_case(&self.name, &other.name)
-            .then_with(|| self.name.cmp(&other.name))
-            .then_with(|| self.id.cmp(&other.id))
+        self.id.cmp(&other.id)
     }
 }
 
@@ -75,6 +74,14 @@ impl Hash for BouncerNetwork {
 impl Eq for BouncerNetwork {}
 
 impl BouncerNetwork {
+    // networks are shown sorted by name. soju guarantees unique names, but we
+    // use the id to break ties for safety
+    pub fn display_cmp(&self, other: &Self) -> Ordering {
+        crate::string::cmp_ignore_case(&self.name, &other.name)
+            .then_with(|| self.name.cmp(&other.name))
+            .then_with(|| self.id.cmp(&other.id))
+    }
+
     pub fn parse(id: &str, s: &str) -> Result<Self, Error> {
         let mut parameter_map = tagstr(s)?;
 
@@ -84,6 +91,18 @@ impl BouncerNetwork {
                 .remove("name")
                 .ok_or(Error::MissingField("name"))?,
         })
+    }
+
+    pub fn parse_state(s: &str) -> Result<Option<Option<NetworkState>>, Error> {
+        Ok(tagstr(s)?.remove("state").map(|state| match state.parse() {
+            Ok(state) => Some(state),
+            Err(error) => {
+                if !state.is_empty() {
+                    log::debug!("{error}");
+                }
+                None
+            }
+        }))
     }
 }
 
