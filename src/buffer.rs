@@ -1051,18 +1051,29 @@ impl Buffer {
 
         let mut scroll_task = Task::none();
 
-        if let Buffer::ConfigEditor(state) = self {
-            state.scroll_to_start();
-        } else if let Some((scroll_view, kind_ref)) =
-            self.scroll_view_mut_with_kind_ref()
-        {
-            let kind = history::Kind::from(kind_ref);
+        match self {
+            Buffer::ConfigEditor(state) => {
+                state.scroll_to_start();
+            }
+            Buffer::ChannelDiscovery(state) => {
+                scroll_task = state.scroll_to_start().map(Message::ChannelList);
+            }
+            Buffer::Search(state) => {
+                scroll_task = state.scroll_to_start().map(Message::Search);
+            }
+            _ => {
+                if let Some((scroll_view, kind_ref)) =
+                    self.scroll_view_mut_with_kind_ref()
+                {
+                    let kind = history::Kind::from(kind_ref);
 
-            scroll_task = scroll_view
-                .scroll_to_start(kind_ref, storage, config)
-                .map(move |message| {
-                    map_scroll_view_message(kind.clone(), message)
-                });
+                    scroll_task = scroll_view
+                        .scroll_to_start(kind_ref, storage, config)
+                        .map(move |message| {
+                            map_scroll_view_message(kind.clone(), message)
+                        });
+                }
+            }
         }
 
         focus_task.chain(scroll_task)
@@ -1077,18 +1088,29 @@ impl Buffer {
 
         let mut scroll_task = Task::none();
 
-        if let Buffer::ConfigEditor(state) = self {
-            state.scroll_to_start();
-        } else if let Some((scroll_view, kind_ref)) =
-            self.scroll_view_mut_with_kind_ref()
-        {
-            let kind = history::Kind::from(kind_ref);
+        match self {
+            Buffer::ConfigEditor(state) => {
+                state.scroll_to_end();
+            }
+            Buffer::ChannelDiscovery(state) => {
+                scroll_task = state.scroll_to_end().map(Message::ChannelList);
+            }
+            Buffer::Search(state) => {
+                scroll_task = state.scroll_to_end().map(Message::Search);
+            }
+            _ => {
+                if let Some((scroll_view, kind_ref)) =
+                    self.scroll_view_mut_with_kind_ref()
+                {
+                    let kind = history::Kind::from(kind_ref);
 
-            scroll_task = scroll_view
-                .scroll_to_end(kind_ref, storage, config)
-                .map(move |message| {
-                    map_scroll_view_message(kind.clone(), message)
-                });
+                    scroll_task = scroll_view
+                        .scroll_to_end(kind_ref, storage, config)
+                        .map(move |message| {
+                            map_scroll_view_message(kind.clone(), message)
+                        });
+                }
+            }
         }
 
         focus_task.chain(scroll_task)

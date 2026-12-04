@@ -20,7 +20,8 @@ use data::rate_limit::TokenPriority;
 use data::target::{self, Target};
 use data::{
     Config, Image, Notification, Server, User, Version, cache, command, config,
-    environment, file_transfer, message, preview, server, server_icon, stream,
+    environment, file_transfer, format, message, preview, server, server_icon,
+    stream,
 };
 use hashbrown::{HashMap, HashSet, hash_map};
 use iced::widget::pane_grid::{self, PaneGrid};
@@ -2795,7 +2796,12 @@ impl Dashboard {
                     message::Message::status(
                         Status::Error,
                         target.into(),
-                        format!("Upload failed: {error}"),
+                        format!(
+                            "Upload failed: {}",
+                            // Full error may contain HTML body, so truncate it
+                            // after ~4 lines of graphemes.
+                            format::truncate_text(&error, 240)
+                        ),
                         Timestamp::now(),
                     ),
                 );

@@ -282,6 +282,22 @@ impl Search {
             focus
         }
     }
+
+    pub fn scroll_to_start(&self) -> Task<Message> {
+        operation::snap_to(
+            self.scrollable_id.clone(),
+            scrollable::RelativeOffset::START,
+            operation::Animation::Instant,
+        )
+    }
+
+    pub fn scroll_to_end(&self) -> Task<Message> {
+        operation::snap_to(
+            self.scrollable_id.clone(),
+            scrollable::RelativeOffset::END,
+            operation::Animation::Instant,
+        )
+    }
 }
 
 fn resolve(
