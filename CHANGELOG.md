@@ -37,12 +37,13 @@ Changed:
 - Automated dimming formula to produce more legible (i.e. less dimmed) colors for more themes;  dimming can be manually set with settings `buffer.nickname.away.dimmed`, `buffer.nickname.offline.dimmed`, `buffer.server_messages.default.dimmed`, etc
 - Sidebar "Leave channel" now parts without closing the buffer
 - Selecting a channel in channel discovery shows its history without joining
+- Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean
+- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold
 - Bug reports: @makoConstruct
-- Feature requests: @sebbu2
+- Feature requests: @sebbu2, @Victorious3
 
 # 2026.10 (2026-11-03)
 
