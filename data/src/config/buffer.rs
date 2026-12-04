@@ -15,8 +15,8 @@ pub use self::channel::{Channel, ChannelNameCasing};
 pub use self::hide_consecutive::{HideConsecutive, HideConsecutiveEnabled};
 pub use self::nickname::Offline;
 pub use self::redaction::Redaction;
-pub use self::typing::{Animation, Style, Typing};
-pub use crate::appearance::theme::{alpha_color, alpha_color_calculate};
+pub use self::typing::{Style, Typing};
+pub use crate::appearance::theme::{alpha_color, muted_color};
 use crate::buffer::{
     self, BacklogSeparator, DateSeparators, SkinTone, StatusMessagePrefix,
 };
@@ -56,6 +56,7 @@ pub struct Buffer {
     pub url: Url,
     pub line_spacing: u32,
     pub scroll_position_on_open: ScrollPosition,
+    #[serde(alias = "typing_indicator")]
     pub typing: Typing,
     pub redaction: Redaction,
     pub close: Close,
@@ -559,10 +560,12 @@ impl ServerMessages {
     ) -> Option<&Dimmed> {
         kind.and_then(|kind| self.get(kind).dimmed.as_ref())
             .or(self.default.dimmed.as_ref())
-            .or(if kind.is_none_or(|kind| self.dimmed_by_default(kind)) {
-                Some(&DIMMED_DEFAULT)
-            } else {
-                None
+            .or_else(|| {
+                if kind.is_none_or(|kind| self.dimmed_by_default(kind)) {
+                    Some(&DIMMED_DEFAULT)
+                } else {
+                    None
+                }
             })
     }
 
@@ -1090,7 +1093,7 @@ impl Buffer {
         Some(
             self.timestamp.brackets.format(
                 timestamp
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .strftime(&self.timestamp.format),
             ),
         )
@@ -1111,7 +1114,7 @@ impl Buffer {
                 .format(format!(
                     "{}",
                     end_timestamp
-                        .to_zoned(TimeZone::system())
+                        .to_zoned_datetime(TimeZone::system())
                         .strftime(&self.timestamp.format)
                 ))
                 .to_string(),
@@ -1126,7 +1129,7 @@ impl Buffer {
             self.timestamp.context_menu_format.as_ref()
         {
             timestamp
-                .to_zoned(TimeZone::system())
+                .to_zoned_datetime(TimeZone::system())
                 .strftime(context_menu_format)
                 .to_string()
         } else if let Ok(formatter) = DateTimeFormatter::try_new(
@@ -1136,13 +1139,13 @@ impl Buffer {
             formatter
                 .format(
                     &ZonedDateTime::<Iso, TimeZoneInfo<AtTime>>::convert_from(
-                        &timestamp.to_zoned(TimeZone::system()),
+                        &timestamp.to_zoned_datetime(TimeZone::system()),
                     ),
                 )
                 .to_string()
         } else {
             timestamp
-                .to_zoned(TimeZone::system())
+                .to_zoned_datetime(TimeZone::system())
                 .strftime("%D")
                 .to_string()
         }
@@ -1151,7 +1154,7 @@ impl Buffer {
     pub fn format_copy_timestamp(&self, timestamp: &Timestamp) -> String {
         if let Some(copy_format) = &self.timestamp.copy_format {
             timestamp
-                .to_zoned(TimeZone::system())
+                .to_zoned_datetime(TimeZone::system())
                 .strftime(copy_format)
                 .to_string()
         } else {
@@ -1232,8 +1235,7 @@ impl Dimmed {
     pub fn transform_color(&self, color: Color, background: Color) -> Color {
         if self.enabled {
             match self.alpha {
-                // Calculate alpha based on background and foreground.
-                None => alpha_color_calculate(0.20, 0.61, background, color),
+                None => muted_color(background, color),
                 // Calculate alpha based on user defined alpha value.
                 Some(a) => alpha_color(color, a),
             }

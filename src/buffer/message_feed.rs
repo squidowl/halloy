@@ -25,6 +25,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffer(Server, Target, BufferAction),
+    ShowBuffer(Server, Target, BufferAction),
     GoToMessage(buffer::Upstream, message::MessageLink, BufferAction),
     OpenUrl(String),
     MarkAsRead,
@@ -299,6 +300,7 @@ pub fn message_row<'a>(
                 casemapping,
                 theme,
                 scroll_view::Message::Link,
+                scroll_view::Message::OpenUrl,
                 None,
                 theme::selectable_text::default,
                 theme::font_style::primary,
@@ -411,6 +413,7 @@ pub fn message_row<'a>(
                 casemapping,
                 theme,
                 scroll_view::Message::Link,
+                scroll_view::Message::OpenUrl,
                 None,
                 theme::selectable_text::action,
                 theme::font_style::action,
@@ -494,6 +497,11 @@ impl MessageFeed {
                         target,
                         buffer_action,
                     ) => Some(Event::OpenBuffer(server, target, buffer_action)),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffer(server, target, buffer_action)),
                     scroll_view::Event::GoToMessage(
                         buffer,
                         message,

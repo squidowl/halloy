@@ -13,7 +13,7 @@ use hashbrown::{HashMap, HashSet};
 use indexmap::IndexMap;
 use irc::proto::{self, Command, Tags, command, tags};
 use itertools::{Either, Itertools};
-use jiff::{SignedDuration, Timestamp};
+use jiff::Timestamp;
 
 pub use self::map::{ChannelState, ClientsContext, Map, State, Status};
 pub use self::on_connect::on_connect;
@@ -27,7 +27,7 @@ use crate::capabilities::{
 use crate::command::Irc;
 use crate::environment::{SOURCE_WEBSITE, VERSION};
 use crate::features::{Features, VersionRequest};
-use crate::history::reroute::RerouteRules;
+use crate::history::reroute::{EMPTY_REROUTE_RULES, RerouteRules};
 use crate::history::{self, ReadMarker, storage};
 use crate::isupport::{
     ChathistorySubcommand, MessageReference, WhoToken, find_target_limit,
@@ -36,7 +36,9 @@ use crate::isupport::{
 use crate::message::{broadcast, source};
 use crate::rate_limit::{TokenBucket, TokenPriority};
 use crate::target::{self, Target};
-use crate::time::RFC3339_WITH_MILLIS;
+use crate::time::{
+    RFC3339_WITH_MILLIS, ServerTimeTracking, estimate_server_time,
+};
 use crate::user::{ChannelUsers, Nick};
 use crate::{
     Server, User, buffer, channel_discovery, compression, config, ctcp, dcc,
@@ -160,44 +162,6 @@ enum ConnectionRole {
     BouncerControl,
     /// A connection to one network on a bouncer.
     BouncerNetwork,
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct ServerTimeTracking {
-    latest: Timestamp,
-    offset: SignedDuration,
-}
-
-impl ServerTimeTracking {
-    fn new(server_time: Timestamp) -> Self {
-        Self {
-            latest: server_time,
-            offset: Timestamp::now().duration_until(server_time),
-        }
-    }
-
-    fn update(&mut self, server_time: Timestamp) {
-        self.latest = self.latest.max(server_time);
-        self.offset = Timestamp::now().duration_until(server_time);
-    }
-
-    fn estimate_server_time(&self) -> Timestamp {
-        // Using the last seen offset between local and server-time should be
-        // later than `latest`, unless the local clock has changed.
-        (Timestamp::now() + self.offset).max(self.latest)
-    }
-}
-
-/// Estimate server-time based on the most recent comparison between server-time
-/// and local time it was received.
-pub fn estimate_server_time(
-    server_time_tracking: Option<ServerTimeTracking>,
-) -> Timestamp {
-    if let Some(server_time_tracking) = server_time_tracking {
-        server_time_tracking.estimate_server_time()
-    } else {
-        Timestamp::now()
-    }
 }
 
 pub struct Client {
@@ -775,7 +739,7 @@ impl Client {
                     message,
                     buffer.clone(),
                     Some(&label),
-                    self.server_time_tracking,
+                    self.server_time_tracking.as_mut(),
                 );
 
                 let labeled_response_context =
@@ -1004,10 +968,13 @@ impl Client {
                             inner: reaction,
                             target,
                             in_reply_to: msgid,
-                            // TODO: Confirm delivery of reactions, and allow to re-send
-                            // when failed (or simply remove?).
+                            // TODO: Confirm delivery of reactions, and allow to
+                            // re-send when failed (or simply remove?).  When
+                            // complete, the Capability::EchoMessage check above
+                            // can be removed.
                             direction: message::Direction::Sent {
                                 command: None,
+                                at: Some(Timestamp::now()),
                             },
                             labeled_response_context: None,
                             historical: false,
@@ -1395,7 +1362,7 @@ impl Client {
     }
 
     fn convert_command_to_messages(
-        &self,
+        &mut self,
         buffer: &buffer::Upstream,
         command: &Irc,
         reroute_rules: Option<&RerouteRules>,
@@ -1421,6 +1388,17 @@ impl Client {
             );
         }
 
+        let reroute_rules = reroute_rules.unwrap_or(&EMPTY_REROUTE_RULES);
+
+        let time = labeled_response_context.map_or_else(
+            || {
+                message::Time::client(estimate_server_time(
+                    self.server_time_tracking.as_mut(),
+                ))
+            },
+            |labeled_response_context| labeled_response_context.time,
+        );
+
         command
             .messages(
                 &user,
@@ -1430,29 +1408,20 @@ impl Client {
                 self.statusmsg(),
                 self.casemapping(),
                 self.capabilities.acknowledged(Capability::EchoMessage),
-                reroute_rules.unwrap_or(&RerouteRules::default()),
+                reroute_rules,
                 Some(buffer),
-                labeled_response_context.map_or(
-                    message::Time::client(estimate_server_time(
-                        self.server_time_tracking,
-                    )),
-                    |labeled_response_context| labeled_response_context.time,
-                ),
+                time,
             )
             .unwrap_or_default()
     }
 
     fn convert_command_to_reaction(
-        &self,
+        &mut self,
         command: Irc,
     ) -> Option<(reaction::Reaction, Arc<str>)> {
-        let time = message::Time::client(
-            if let Some(server_time_tracking) = self.server_time_tracking {
-                server_time_tracking.estimate_server_time()
-            } else {
-                Timestamp::now()
-            },
-        );
+        let time = message::Time::client(estimate_server_time(
+            self.server_time_tracking.as_mut(),
+        ));
 
         match command {
             Irc::React { text, msgid, .. } => Some((
@@ -1541,16 +1510,20 @@ impl Client {
 
         let batch_tag = message.tags.remove("batch");
 
-        let context = parent_context.or(label_tag
-            .as_ref()
-            // Remove context associated to label if we get resp for it
-            .and_then(|label| self.labels.remove(label))
-            // Otherwise if we're in a batch, get its context
-            .or(batch_tag.as_ref().and_then(|batch| {
-                self.batches
-                    .get(batch)
-                    .and_then(|batch| batch.context.clone())
-            })));
+        let context = parent_context.or_else(|| {
+            label_tag
+                .as_ref()
+                // Remove context associated to label if we get resp for it
+                .and_then(|label| self.labels.remove(label))
+                // Otherwise if we're in a batch, get its context
+                .or_else(|| {
+                    batch_tag.as_ref().and_then(|batch| {
+                        self.batches
+                            .get(batch)
+                            .and_then(|batch| batch.context.clone())
+                    })
+                })
+        });
 
         macro_rules! ok {
             ($option:expr) => {
@@ -2486,11 +2459,11 @@ impl Client {
                         .capabilities
                         .acknowledged(Capability::ExtendedJoin)
                     {
-                        accountname
-                            .as_ref()
-                            .map_or(user.clone(), |accountname| {
-                                user.with_accountname(accountname)
-                            })
+                        if let Some(accountname) = &accountname {
+                            user.with_accountname(accountname)
+                        } else {
+                            user
+                        }
                     } else {
                         user
                     };
@@ -3993,6 +3966,27 @@ impl Client {
                 }
             }
             Command::FAIL(command, code, context, _) => {
+                // a refused request never sends its batch, so clear it here
+                if command == "CHATHISTORY"
+                    && let Some(context) = context.as_ref()
+                {
+                    if context
+                        .first()
+                        .is_some_and(|sub| sub.eq_ignore_ascii_case("TARGETS"))
+                    {
+                        self.clear_chathistory_request(None);
+                    } else if let Some(target) = context.get(1) {
+                        let target = Target::parse(
+                            target,
+                            self.chantypes(),
+                            self.statusmsg(),
+                            self.casemapping(),
+                        );
+
+                        self.clear_chathistory_request(Some(&target));
+                    }
+                }
+
                 if command == "METADATA"
                     && code == "KEY_INVALID"
                     && let Some(key) =
@@ -4727,6 +4721,20 @@ impl Client {
         );
     }
 
+    pub fn request_latest_chathistory(
+        &mut self,
+        target: Target,
+        priority: TokenPriority,
+        storage: &mut storage::Manager,
+    ) {
+        self.request_chathistory_reference(
+            target,
+            storage::ReferenceQuery::Before(Timestamp::now()),
+            priority,
+            storage,
+        );
+    }
+
     fn request_chathistory_reference(
         &mut self,
         target: Target,
@@ -4775,14 +4783,19 @@ impl Client {
         self.chathistory_lookups.remove(&lookup.target);
         let subcommand = match lookup.query {
             storage::ReferenceQuery::Oldest => {
-                let Some(reference) = reference else {
-                    return;
-                };
-                ChathistorySubcommand::Before(
-                    lookup.target,
-                    reference,
-                    self.chathistory_limit(),
-                )
+                // with no local history to anchor on, start from the latest
+                match reference {
+                    Some(reference) => ChathistorySubcommand::Before(
+                        lookup.target,
+                        reference,
+                        self.chathistory_limit(),
+                    ),
+                    None => ChathistorySubcommand::Latest(
+                        lookup.target,
+                        None,
+                        self.chathistory_limit(),
+                    ),
+                }
             }
             storage::ReferenceQuery::Before(_) => {
                 ChathistorySubcommand::Latest(
@@ -5537,7 +5550,7 @@ impl Client {
             .filehost
             .override_url
             .as_deref()
-            .or(isupport::get_filehost(&self.isupport))
+            .or_else(|| isupport::get_filehost(&self.isupport))
     }
 
     pub fn safelist(&self) -> bool {
@@ -5874,7 +5887,7 @@ impl Context {
         message: &message::Encoded,
         buffer: buffer::Upstream,
         label: Option<&str>,
-        server_time_tracking: Option<ServerTimeTracking>,
+        server_time_tracking: Option<&mut ServerTimeTracking>,
     ) -> Self {
         match &message.command {
             Command::PRIVMSG(_, _) | Command::NOTICE(_, _) => {

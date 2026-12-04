@@ -7,7 +7,7 @@ use irc::proto::{self, tags};
 use itertools::Itertools;
 use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 
 use crate::buffer::{self, Upstream};
@@ -36,6 +36,7 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Internal {
     OpenBuffers(Vec<Target>),
+    ShowBuffers(Vec<Target>),
     LeaveBuffers(Vec<Target>, Option<String>),
     ClearBuffer,
     /// Part the current channel and join a new one.
@@ -238,7 +239,7 @@ impl Irc {
                         channel_users,
                         casemapping,
                     ),
-                    supports_echoes.then_some(self.clone()),
+                    supports_echoes.then(|| self.clone()),
                     time,
                 )])
             }
@@ -257,6 +258,7 @@ pub enum Kind {
     Me,
     Whois,
     Part,
+    Leave,
     Topic,
     Kick,
     Mode,
@@ -288,6 +290,7 @@ pub enum Kind {
     MassMessage,
     Exec,
     Search,
+    Show,
     Raw,
 }
 
@@ -300,10 +303,11 @@ impl FromStr for Kind {
             "motd" => Ok(Kind::Motd),
             "nick" => Ok(Kind::Nick),
             "quit" | "disconnect" => Ok(Kind::Quit),
-            "msg" | "query" => Ok(Kind::Msg),
+            "msg" | "query" | "open" => Ok(Kind::Msg),
             "me" | "describe" => Ok(Kind::Me),
             "whois" => Ok(Kind::Whois),
-            "part" | "leave" => Ok(Kind::Part),
+            "part" | "close" => Ok(Kind::Part),
+            "leave" => Ok(Kind::Leave),
             "topic" | "t" => Ok(Kind::Topic),
             "kick" => Ok(Kind::Kick),
             "mode" | "m" => Ok(Kind::Mode),
@@ -336,6 +340,7 @@ impl FromStr for Kind {
             "massmessage" | "mm" => Ok(Kind::MassMessage),
             "exec" => Ok(Kind::Exec),
             "search" => Ok(Kind::Search),
+            "show" => Ok(Kind::Show),
             _ => Err(()),
         }
     }
@@ -740,6 +745,91 @@ fn parse_command(
                     )))
                 })
             }
+            Kind::Leave => {
+                validated::<0, 2, true>(args, |_, [channel_list, reason]| {
+                    let chantypes =
+                        isupport::get_chantypes_or_default(isupport);
+
+                    let channels = if let Some(channel_list) = channel_list {
+                        let casemapping =
+                            isupport::get_casemapping_or_default(isupport);
+                        let statusmsg =
+                            isupport::get_statusmsg_or_default(isupport);
+
+                        let Ok(channels) = channel_list
+                            .split(',')
+                            .map(|channel| {
+                                target::Channel::parse(
+                                    channel,
+                                    chantypes,
+                                    statusmsg,
+                                    casemapping,
+                                )
+                            })
+                            .collect::<Result<Vec<_>, _>>()
+                        else {
+                            return Err(Error::InvalidChannelName {
+                                requirements: fmt_channel_name_requirements(
+                                    chantypes,
+                                ),
+                            });
+                        };
+
+                        channels
+                    } else {
+                        let Some(channel) = buffer
+                            .and_then(Upstream::target)
+                            .and_then(Target::to_channel)
+                        else {
+                            // If not in a channel then a channel argument is
+                            // required
+                            return Err(Error::IncorrectArgCount {
+                                min: 1,
+                                max: 2,
+                                actual: 0,
+                            });
+                        };
+
+                        vec![channel]
+                    };
+
+                    if let Some(isupport::Parameter::CHANNELLEN(max_len)) =
+                        isupport.get(&isupport::Kind::CHANNELLEN)
+                    {
+                        let max_len = *max_len as usize;
+
+                        if let Some(channel) = channels
+                            .iter()
+                            .find(|channel| channel.as_str().len() > max_len)
+                        {
+                            return Err(Error::ArgTooLong {
+                                name: "channel in channels",
+                                len: channel.as_str().len(),
+                                max_len,
+                            });
+                        }
+                    }
+
+                    // sending PART directly parts without closing the buffer
+                    Ok(Command::Irc(
+                        Irc::Part(
+                            channels
+                                .iter()
+                                .map(target::Channel::as_str)
+                                .join(","),
+                            reason.or_else(|| {
+                                config
+                                    .buffer
+                                    .commands
+                                    .part
+                                    .default_reason
+                                    .clone()
+                            }),
+                        ),
+                        None,
+                    ))
+                })
+            }
             Kind::Topic => {
                 validated::<0, 2, true>(args.clone(), |_, [channel, topic]| {
                     let (channel, topic) = if let Some(channel) = channel {
@@ -910,10 +1000,12 @@ fn parse_command(
                         };
 
                     let Some(target) = target
-                        .or(buffer
-                            .and_then(Upstream::target)
-                            .map(|buffer_target| buffer_target.to_string()))
-                        .or(our_nickname.map(ToString::to_string))
+                        .or_else(|| {
+                            buffer
+                                .and_then(Upstream::target)
+                                .map(|buffer_target| buffer_target.to_string())
+                        })
+                        .or_else(|| our_nickname.map(ToString::to_string))
                     else {
                         return Err(Error::IncorrectArgCount {
                             min: 1,
@@ -1568,6 +1660,26 @@ fn parse_command(
             Kind::Search => {
                 Ok(Command::Internal(Internal::Search(raw.trim().to_string())))
             }
+            Kind::Show => validated::<1, 0, false>(args, |[targets], _| {
+                let casemapping =
+                    isupport::get_casemapping_or_default(isupport);
+                let chantypes = isupport::get_chantypes_or_default(isupport);
+                let statusmsg = isupport::get_statusmsg_or_default(isupport);
+
+                Ok(Command::Internal(Internal::ShowBuffers(
+                    targets
+                        .split(',')
+                        .map(|target| {
+                            Target::parse(
+                                target,
+                                chantypes,
+                                statusmsg,
+                                casemapping,
+                            )
+                        })
+                        .collect(),
+                )))
+            }),
             Kind::Detach => {
                 if !features.detach {
                     return Err(Error::CommandNotAvailable {
@@ -1834,18 +1946,18 @@ fn validated_timestamp(timestamp: &str) -> Option<Timestamp> {
 
     // Allow omitted offset, by assuming it's the local timezone.
     if let Ok(date_time) = DateTime::from_str(timestamp)
-        .and_then(|date_time| date_time.to_zoned(TimeZone::system()))
+        .and_then(|date_time| date_time.to_zoned_datetime(TimeZone::system()))
         .as_ref()
-        .map(Zoned::timestamp)
+        .map(ZonedDateTime::timestamp)
     {
         return Some(date_time);
     }
 
     // Allow omitted time, which will be assumed to be midnight.
     Date::from_str(timestamp)
-        .and_then(|date| date.to_zoned(TimeZone::system()))
+        .and_then(|date| date.to_zoned_datetime(TimeZone::system()))
         .as_ref()
-        .map(Zoned::timestamp)
+        .map(ZonedDateTime::timestamp)
         .ok()
 }
 
@@ -1934,7 +2046,7 @@ fn validated_mode_string(
         channel_modes_regex += r")+$";
 
         Regex::new(&channel_modes_regex)
-            .unwrap_or(Regex::new(r"^((\+|\-)?[A-Za-z]+)+$").unwrap())
+            .unwrap_or_else(|_| Regex::new(r"^((\+|\-)?[A-Za-z]+)+$").unwrap())
     } else {
         // User modes from RPL_MYINFO is unreliable, so use the most permissive
         // regex instead of crafting a regex for the server
@@ -1949,7 +2061,7 @@ fn validated_mode_string(
         }
         user_modes_regex += r")+$";
         Regex::new(&user_modes_regex)
-            .unwrap_or(Regex::new(r"^((\+|\-)?[A-Za-z]+)+$").unwrap())
+            .unwrap_or_else(|_| Regex::new(r"^((\+|\-)?[A-Za-z]+)+$").unwrap())
     };
 
     Ok(mode_string_regex.is_match(mode_string).unwrap_or_default())
@@ -2162,7 +2274,7 @@ fn fmt_channel_name_requirements(chantypes: &[char]) -> String {
 mod tests {
     use jiff::civil::date;
     use jiff::tz::TimeZone;
-    use jiff::{Timestamp, Zoned};
+    use jiff::{Timestamp, ZonedDateTime};
 
     use super::{
         AutoFormat, Command, Error, Internal, isupport, parse,
@@ -2350,35 +2462,35 @@ mod tests {
                 "1973-11-29T21:33:09",
                 date(1973, 11, 29)
                     .at(21, 33, 9, 0)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
             (
                 "1973-11-29T21:33",
                 date(1973, 11, 29)
                     .at(21, 33, 0, 0)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
             (
                 "1973-11-29T21",
                 date(1973, 11, 29)
                     .at(21, 0, 0, 0)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
             (
                 "1973-11-29",
                 date(1973, 11, 29)
-                    .to_zoned(TimeZone::system())
+                    .to_zoned_datetime(TimeZone::system())
                     .as_ref()
-                    .map(Zoned::timestamp)
+                    .map(ZonedDateTime::timestamp)
                     .ok(),
             ),
         ];

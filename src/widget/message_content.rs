@@ -19,6 +19,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
     casemapping: isupport::CaseMap,
     theme: &'a Theme,
     on_link: impl Fn(message::Link) -> M + 'a,
+    on_modified_url: impl Fn(String) -> M + 'a,
     default_link: Option<(message::Link, bool)>,
     style: impl Fn(&Theme) -> selectable_text::Style + 'a,
     font_style: impl Fn(&Theme) -> Option<FontStyle>,
@@ -35,6 +36,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
         casemapping,
         theme,
         on_link,
+        on_modified_url,
         default_link,
         style,
         font_style,
@@ -55,6 +57,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     casemapping: isupport::CaseMap,
     theme: &'a Theme,
     on_link: impl Fn(message::Link) -> M + 'a,
+    on_modified_url: impl Fn(String) -> M + 'a,
     default_link: Option<(message::Link, bool)>,
     style: impl Fn(&Theme) -> selectable_text::Style + 'a,
     font_style: impl Fn(&Theme) -> Option<FontStyle>,
@@ -74,6 +77,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
         casemapping,
         theme,
         on_link,
+        on_modified_url,
         default_link,
         style,
         font_style,
@@ -95,6 +99,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     casemapping: isupport::CaseMap,
     theme: &'a Theme,
     on_link: impl Fn(message::Link) -> M + 'a,
+    on_modified_url: impl Fn(String) -> M + 'a,
     default_link: Option<(message::Link, bool)>,
     style: impl Fn(&Theme) -> selectable_text::Style + 'a,
     font_style: impl Fn(&Theme) -> Option<FontStyle>,
@@ -122,12 +127,14 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
             .contains(&Metadata::Color)
             .then_some(registry)
             .and_then(|registry| registry.color(&Query::from(user)))
-            .map_or(
-                nickname_color(
-                    theme.styles().buffer.nickname.color,
-                    &config.buffer.nickname.color,
-                    Some(user.seed()),
-                ),
+            .map_or_else(
+                || {
+                    nickname_color(
+                        theme.styles().buffer.nickname.color,
+                        &config.buffer.nickname.color,
+                        Some(user.seed()),
+                    )
+                },
                 |color| {
                     config.display.adapt_metadata_colors.adapt(
                         color,
@@ -249,6 +256,11 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                             .buffer
                                             .click_channel_name
                                             .buffer_action(),
+                                        config
+                                            .actions
+                                            .buffer
+                                            .click_channel_name
+                                            .join(),
                                     ))
                             }
                             data::message::Fragment::User(user, text) => {
@@ -370,10 +382,12 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                 } else {
                                     font_style(theme)
                                 }
-                                .or(Some(FontStyle::new(
-                                    formatting.bold,
-                                    formatting.italics,
-                                )));
+                                .or_else(|| {
+                                    Some(FontStyle::new(
+                                        formatting.bold,
+                                        formatting.italics,
+                                    ))
+                                });
 
                                 let formatted_font =
                                     formatted_style.map(|style| {
@@ -428,6 +442,18 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                     .collect::<Vec<_>>(),
             )
             .on_link(on_link)
+            .on_link_modified(move |link| match link {
+                message::Link::Url(url)
+                | message::Link::ExpandMessage(
+                    ..,
+                    Some(message::LinkContext::Url(url)),
+                )
+                | message::Link::ContractMessage(
+                    ..,
+                    Some(message::LinkContext::Url(url)),
+                ) => Some(on_modified_url(url)),
+                _ => None,
+            })
             .font_maybe(font_style(theme).map(font::get))
             .style(style);
 

@@ -37,8 +37,8 @@ use crate::server::Server;
 use crate::time::rfc2822_from_seconds;
 use crate::user::{ChannelUsers, Nick};
 use crate::{
-    Config, User, buffer, command, ctcp, history, isupport, list_format,
-    message, target,
+    Config, User, buffer, command, ctcp, format, history, isupport, message,
+    target,
 };
 
 // References:
@@ -217,7 +217,7 @@ impl Encoded {
     ) -> Option<target::Channel> {
         self.tags
             .get("+channel-context")
-            .or(self.tags.get("+draft/channel-context"))
+            .or_else(|| self.tags.get("+draft/channel-context"))
             .and_then(|channel| {
                 target::Channel::parse(
                     channel,
@@ -363,13 +363,18 @@ impl Target {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Direction {
-    Sent { command: Option<command::Irc> },
-    Received { is_echo: bool },
+    Sent {
+        command: Option<command::Irc>,
+        at: Option<Timestamp>,
+    },
+    Received {
+        is_echo: bool,
+    },
 }
 
 impl Direction {
     pub fn as_command(&self) -> Option<&command::Irc> {
-        if let Direction::Sent { command } = self {
+        if let Direction::Sent { command, .. } = self {
             command.as_ref()
         } else {
             None
@@ -377,7 +382,7 @@ impl Direction {
     }
 
     pub fn as_command_mut(&mut self) -> Option<&mut command::Irc> {
-        if let Direction::Sent { command } = self {
+        if let Direction::Sent { command, .. } = self {
             command.as_mut()
         } else {
             None
@@ -417,7 +422,7 @@ impl Message {
     }
 
     pub fn has_command(&self) -> bool {
-        matches!(&self.direction, Direction::Sent { command } if command.is_some())
+        matches!(&self.direction, Direction::Sent { command, .. } if command.is_some())
     }
 
     pub fn as_command(&self) -> Option<&command::Irc> {
@@ -586,7 +591,10 @@ impl Message {
         Message {
             history_id: history::Id::default(),
             time,
-            direction: Direction::Sent { command },
+            direction: Direction::Sent {
+                command,
+                at: Some(Timestamp::now()),
+            },
             target,
             source,
             content,
@@ -647,7 +655,10 @@ impl Message {
             inner: Message {
                 history_id: history::Id::default(),
                 time: Time::client(Timestamp::now()),
-                direction: Direction::Sent { command: None },
+                direction: Direction::Sent {
+                    command: None,
+                    at: Some(Timestamp::now()),
+                },
                 source: Source::Action(None),
                 target: Target::Query {
                     query: query.clone(),
@@ -867,9 +878,8 @@ impl Message {
 
         selected
             .into_iter()
-            .filter_map(|(text, count)| {
-                (count >= 1).then_some(text.to_string())
-            })
+            .filter(|(_, count)| *count >= 1)
+            .map(|(text, _)| text.to_string())
             .collect()
     }
 }
@@ -1718,10 +1728,9 @@ fn condense_associated_fragments(
                                 condense.format,
                                 CondensationFormat::Detailed
                             )
-                            .then_some(vec![
-                                first_nick_fragment,
-                                last_nick_fragment,
-                            ])
+                            .then(|| {
+                                vec![first_nick_fragment, last_nick_fragment]
+                            })
                         } else {
                             Some(vec![first_nick_fragment])
                         }
@@ -2720,7 +2729,7 @@ fn source_and_target(
                     (target::Target::Channel(channel), Some(user)) => {
                         let source = source_from_user(
                             resolve_attributes_with_bot(user, &channel)
-                                .unwrap_or(user.clone()),
+                                .unwrap_or_else(|| user.clone()),
                         );
                         (source, Target::Channel { channel }, None)
                     }
@@ -2781,7 +2790,7 @@ fn source_and_target(
                     user.as_ref().map_or(Source::Server(None), |user| {
                         source_from_user(
                             resolve_attributes_with_bot(user, &channel_context)
-                                .unwrap_or(user.clone()),
+                                .unwrap_or_else(|| user.clone()),
                         )
                     });
 
@@ -3568,11 +3577,7 @@ fn content<'a>(
             let target_users = params
                 .get(1)?
                 .split(',')
-                .map(|target| {
-                    User::parse(target, casemapping, prefix).unwrap_or(
-                        User::from(Nick::from_str(target, casemapping)),
-                    )
-                })
+                .map(|target| User::parse_or_force(target, casemapping, prefix))
                 .collect::<ChannelUsers>();
 
             let target_usernames = target_users
@@ -3973,7 +3978,7 @@ fn monitored_targets_text(targets: Vec<String>) -> Option<String> {
     } else if targets.len() == 1 {
         Some(format!("User {} is", targets.first()?))
     } else {
-        Some(format!("Users {} are", list_format::join(&targets)))
+        Some(format!("Users {} are", format::join(&targets)))
     }
 }
 
@@ -4012,7 +4017,7 @@ pub enum MessageLink {
 
 #[derive(Debug, Clone)]
 pub enum Link {
-    Channel(Server, target::Channel, Option<BufferAction>),
+    Channel(Server, target::Channel, Option<BufferAction>, bool),
     Url(String),
     User(Server, User),
     GoToMessage(buffer::Upstream, MessageLink, Option<BufferAction>),
@@ -4033,7 +4038,7 @@ impl Link {
             Link::ExpandMessage(_, _, link_context)
             | Link::ContractMessage(_, _, link_context) => {
                 *link_context = match other {
-                    Link::Channel(server, channel, _)
+                    Link::Channel(server, channel, ..)
                     | Link::GoToMessage(
                         buffer::Upstream::Channel(server, channel),
                         _,

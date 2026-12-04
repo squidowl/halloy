@@ -46,13 +46,12 @@ impl Server {
 
     // matches Ord, except bouncer networks sort by name
     pub fn display_cmp(&self, other: &Self) -> cmp::Ordering {
-        self.name
-            .to_lowercase()
-            .cmp(&other.name.to_lowercase())
-            .then_with(|| match (&self.network, &other.network) {
+        crate::string::cmp_ignore_case(&self.name, &other.name).then_with(
+            || match (&self.network, &other.network) {
                 (Some(network), Some(other)) => network.display_cmp(other),
                 (network, other) => network.is_some().cmp(&other.is_some()),
-            })
+            },
+        )
     }
 }
 
@@ -90,12 +89,11 @@ impl fmt::Binary for Server {
     }
 }
 
-// Use case-insensitive comparison first, falling back to case-sensitive
-// only when server names are equal (in a case-insensitive context).
+// Compare server names case insensitively, then compare bouncer networks.
 impl Ord for Server {
     fn cmp(&self, other: &Self) -> cmp::Ordering {
         let case_insensitive_ordering =
-            self.name.to_lowercase().cmp(&other.name.to_lowercase());
+            crate::string::cmp_ignore_case(&self.name, &other.name);
 
         if !matches!(case_insensitive_ordering, cmp::Ordering::Equal) {
             return case_insensitive_ordering;

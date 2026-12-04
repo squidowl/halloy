@@ -1,5 +1,6 @@
 use data::buffer::{self, BuffersContext};
 use data::client::{self, ClientsContext};
+use data::config::server::DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT;
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
@@ -31,6 +32,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffers(Server, Vec<(Target, BufferAction)>),
+    ShowBuffers(Server, Vec<(Target, BufferAction)>),
     OpenInternalBuffer(buffer::Internal),
     OpenServer(String),
     Reconnect(Server),
@@ -67,7 +69,8 @@ pub fn view<'a>(
     settings: Option<&'a buffer::Settings>,
     config: &'a Config,
     theme: &'a Theme,
-    is_focused: bool,
+    is_focused_pane: bool,
+    is_focused_window: bool,
     channels_context: &'a dyn context_menu::ChannelsContext,
 ) -> Element<'a, Message> {
     let server = &state.server;
@@ -89,6 +92,12 @@ pub fn view<'a>(
                     .confirm_message_delivery
                     .is_target_channel_included(channel, server, casemapping)
             });
+    let message_delivery_failed_after = clients
+        .get_server_config(server)
+        .map_or(DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT, |server_config| {
+            server_config.confirm_message_delivery.failed_after
+        })
+        .into();
     let our_nick = clients.nickname(&state.server);
 
     let our_user = our_nick.cloned().map(User::from).and_then(|user| {
@@ -119,6 +128,7 @@ pub fn view<'a>(
         prefix,
         registry,
         confirm_message_delivery,
+        message_delivery_failed_after,
         can_send_reactions,
         can_send_unreactions,
         can_redact,
@@ -199,11 +209,19 @@ pub fn view<'a>(
     .unwrap_or_else(|| column![].into());
 
     let show_text_input = match config.buffer.text_input.visibility {
-        data::config::buffer::text_input::Visibility::Focused => is_focused,
+        data::config::buffer::text_input::Visibility::Focused => {
+            is_focused_pane
+        }
         data::config::buffer::text_input::Visibility::Always => true,
     };
 
-    let typing = typing::view(typing_text, typing_animation, config, theme);
+    let typing = typing::view(
+        typing_text,
+        typing_animation,
+        config,
+        theme,
+        is_focused_window,
+    );
 
     let filehost_url = clients.get_filehost(server);
 
@@ -217,10 +235,11 @@ pub fn view<'a>(
         input_view::view(
             &state.input_view,
             our_user.or(our_nick_user.as_ref()),
-            Some(channel_state),
+            Some((channel, channel_state)),
             users,
             &state.server,
             registry,
+            clients.get_multiline_limits(server),
             config,
             theme,
             filehost_url,
@@ -418,6 +437,14 @@ impl Channel {
                         server,
                         vec![(target, buffer_action)],
                     )),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    )),
                     scroll_view::Event::GoToMessage(
                         buffer,
                         history_id,
@@ -510,6 +537,10 @@ impl Channel {
                         server,
                         targets,
                     }) => (command, Some(Event::OpenBuffers(server, targets))),
+                    Some(input_view::Event::ShowBuffers {
+                        server,
+                        targets,
+                    }) => (command, Some(Event::ShowBuffers(server, targets))),
                     Some(input_view::Event::LeaveBuffers {
                         targets,
                         reason,
@@ -635,6 +666,14 @@ impl Channel {
                         channel,
                         buffer_action,
                     ) => Event::OpenBuffers(
+                        server,
+                        vec![(Target::Channel(channel), buffer_action)],
+                    ),
+                    topic::Event::ShowChannel(
+                        server,
+                        channel,
+                        buffer_action,
+                    ) => Event::ShowBuffers(
                         server,
                         vec![(Target::Channel(channel), buffer_action)],
                     ),

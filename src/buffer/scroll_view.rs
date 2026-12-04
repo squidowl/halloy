@@ -73,6 +73,7 @@ pub enum Message {
     },
     ContextMenu(context_menu::Message),
     Link(message::Link),
+    OpenUrl(String),
     ImagePreview(Image),
     AnimatePreview(crate::widget::animated_image::hover::Request),
     ScrollTo(keyed::Hit),
@@ -128,6 +129,7 @@ pub struct VisibleMessageRange {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffer(Server, Target, BufferAction),
+    ShowBuffer(Server, Target, BufferAction),
     GoToMessage(buffer::Upstream, message::MessageLink, BufferAction),
     RequestOlderChathistory,
     PreviewChanged,
@@ -1169,15 +1171,24 @@ impl State {
                 server,
                 channel,
                 buffer_action,
+                join,
             )) => {
                 return (
                     Task::none(),
                     buffer_action.map(|buffer_action| {
-                        Event::OpenBuffer(
-                            server,
-                            Target::Channel(channel),
-                            buffer_action,
-                        )
+                        if join {
+                            Event::OpenBuffer(
+                                server,
+                                Target::Channel(channel),
+                                buffer_action,
+                            )
+                        } else {
+                            Event::ShowBuffer(
+                                server,
+                                Target::Channel(channel),
+                                buffer_action,
+                            )
+                        }
                     }),
                 );
             }
@@ -1249,8 +1260,8 @@ impl State {
                 ..
             }) => {
                 let (highlight, align, position) =
-                    self.scroll_to.as_ref().map_or(
-                        (false, ScrollAnchor::default(), None),
+                    self.scroll_to.as_ref().map_or_else(
+                        || (false, ScrollAnchor::default(), None),
                         |scroll_to| {
                             (
                                 scroll_to.highlight,
@@ -1540,6 +1551,9 @@ impl State {
 
                     storage.set_model_limit(kind_ref.into(), self.limit);
                 }
+            }
+            Message::OpenUrl(url) => {
+                return (Task::none(), Some(Event::OpenUrl(url)));
             }
             Message::ImagePreview(image) => {
                 return (Task::none(), Some(Event::ImagePreview(image)));

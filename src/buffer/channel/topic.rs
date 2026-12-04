@@ -16,6 +16,7 @@ use crate::{Theme, font, theme};
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenChannel(Server, target::Channel, BufferAction),
+    ShowChannel(Server, target::Channel, BufferAction),
     OpenUrl(String),
 }
 
@@ -34,7 +35,12 @@ pub fn update(message: Message) -> Option<Event> {
             server,
             channel,
             buffer_action,
-        )) => Some(Event::OpenChannel(server, channel, buffer_action?)),
+            join,
+        )) => Some(if join {
+            Event::OpenChannel(server, channel, buffer_action?)
+        } else {
+            Event::ShowChannel(server, channel, buffer_action?)
+        }),
         Message::Link(message::Link::Url(url)) => Some(Event::OpenUrl(url)),
         Message::Link(message::Link::User(_, user)) => {
             Some(Event::ContextMenu(context_menu::Event::InsertNickname(
@@ -132,6 +138,7 @@ pub fn view<'a>(
             casemapping,
             theme,
             Message::Link,
+            |url| Message::Link(message::Link::Url(url)),
             None,
             theme::selectable_text::topic,
             theme::font_style::topic,

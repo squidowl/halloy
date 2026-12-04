@@ -29,7 +29,7 @@ pub enum Message {
 pub enum Event {
     SelectedServer(Server),
     OpenUrl(String),
-    OpenChannelForServer(data::Server, target::Channel, BufferAction),
+    OpenChannelForServer(data::Server, target::Channel, BufferAction, bool),
     ContextMenu(context_menu::Event),
     SendUnsafeList(Server),
 }
@@ -39,6 +39,7 @@ pub struct ChannelDiscovery {
     pub server: Option<Server>,
     pub search_query: String,
     search_query_id: widget::Id,
+    scrollable_id: widget::Id,
 }
 
 impl Default for ChannelDiscovery {
@@ -53,6 +54,7 @@ impl ChannelDiscovery {
             server,
             search_query: String::new(),
             search_query_id: widget::Id::unique(),
+            scrollable_id: widget::Id::unique(),
         }
     }
 
@@ -70,13 +72,19 @@ impl ChannelDiscovery {
                 message::Link::Url(url) => {
                     (Task::none(), Some(Event::OpenUrl(url)))
                 }
-                message::Link::Channel(server, channel, buffer_action) => (
+                message::Link::Channel(
+                    server,
+                    channel,
+                    buffer_action,
+                    join,
+                ) => (
                     Task::none(),
                     buffer_action.map(|buffer_action| {
                         Event::OpenChannelForServer(
                             server,
                             channel,
                             buffer_action,
+                            join,
                         )
                     }),
                 ),
@@ -107,6 +115,22 @@ impl ChannelDiscovery {
                 operation::focus(search_query_id.clone())
             }
         })
+    }
+
+    pub fn scroll_to_start(&self) -> Task<Message> {
+        operation::snap_to(
+            self.scrollable_id.clone(),
+            scrollable::RelativeOffset::START,
+            operation::Animation::Instant,
+        )
+    }
+
+    pub fn scroll_to_end(&self) -> Task<Message> {
+        operation::snap_to(
+            self.scrollable_id.clone(),
+            scrollable::RelativeOffset::END,
+            operation::Animation::Instant,
+        )
     }
 }
 
@@ -200,6 +224,7 @@ pub fn view<'a>(
                 }
             } else {
                 container(channel_list_view(
+                    state.scrollable_id.clone(),
                     items,
                     server,
                     clients,
@@ -238,6 +263,7 @@ pub fn view<'a>(
 }
 
 fn channel_list_view<'a>(
+    scrollable_id: widget::Id,
     items: Vec<(&'a String, &'a message::Content, &'a usize)>,
     server: &'a Server,
     clients: &'a client::Map,
@@ -273,6 +299,11 @@ fn channel_list_view<'a>(
                             .buffer
                             .click_channel_discovery
                             .buffer_action(),
+                        config
+                            .actions
+                            .buffer
+                            .click_channel_discovery
+                            .join(),
                     )),
             ])
             .on_link(Message::Link)
@@ -328,6 +359,7 @@ fn channel_list_view<'a>(
                     clients.get_server_casemapping_or_default(server),
                     theme,
                     Message::Link,
+                    |url| Message::Link(message::Link::Url(url)),
                     None,
                     theme::selectable_text::topic,
                     theme::font_style::topic,
@@ -397,6 +429,7 @@ fn channel_list_view<'a>(
         } else {
             theme::scrollable::primary
         })
+        .id(scrollable_id)
         .into()
 }
 

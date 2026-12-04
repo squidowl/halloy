@@ -23,7 +23,7 @@ use crate::config::sidebar::OrderChannelsBy;
 use crate::serde::{
     deserialize_path_buf_with_path_transformations,
     deserialize_path_buf_with_path_transformations_maybe,
-    deserialize_u16_positive_integer_limit,
+    deserialize_u16_positive_integer_limit, deserialize_u32_positive_integer,
 };
 use crate::{config, isupport, metadata, target};
 
@@ -40,6 +40,8 @@ const DEFAULT_PORT: u16 = 6667;
 const DEFAULT_TLS_PORT: u16 = 6697;
 const DEFAULT_WS_PORT: u16 = 80;
 const DEFAULT_WSS_PORT: u16 = 443;
+
+pub const DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(default)]
@@ -735,6 +737,8 @@ pub enum SidebarVisibility {
 #[serde(default)]
 pub struct ConfirmMessageDelivery {
     pub enabled: bool,
+    #[serde(deserialize_with = "deserialize_u32_positive_integer")]
+    pub failed_after: u32,
     pub exclude: Option<Inclusivities>,
     pub include: Option<Inclusivities>,
 }
@@ -743,6 +747,7 @@ impl Default for ConfirmMessageDelivery {
     fn default() -> Self {
         Self {
             enabled: true,
+            failed_after: DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT,
             exclude: None,
             include: None,
         }

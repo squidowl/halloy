@@ -1405,8 +1405,8 @@ kill_to_clipboard = true
 ### `max_lines`
 
 Maximum number of lines in a single input.
-If [`multiline`](https://ircv3.net/specs/extensions/multiline) is supported by the server then it will be utilized, otherwise messages will be sent individually with [`send_line_delay`](#send_line_delay) milliseconds between them.
-If [`upload_long_paste`](#upload_long_paste) is enabled, filehost is enabled, and the pasted text exceeds `max_lines` or the server's multiline limit, then it will instead be uploaded as a text file.
+When this key is omitted, the limit is the server's [`multiline`](https://ircv3.net/specs/extensions/multiline) `max-lines`, or 5 if the server does not advertise one. If [`multiline`](https://ircv3.net/specs/extensions/multiline) is supported by the server then it will be utilized, otherwise messages will be sent individually with [`send_line_delay`](#send_line_delay) milliseconds between them.
+If [`upload_long_paste`](#upload_long_paste) is enabled, filehost is enabled, and the pasted text exceeds `max_lines`, then it will instead be uploaded as a text file.
 
 ::: warning
 In many IRC communities sending multiple lines in quick succession is frowned upon (and may be a bannable offense); be mindful of community norms when using this feature
@@ -1415,7 +1415,7 @@ In many IRC communities sending multiple lines in quick succession is frowned up
 ```toml
 # Type: integer
 # Values: > 0
-# Default: 5
+# Default: not set
 
 [buffer.text_input]
 max_lines = 5
@@ -1436,7 +1436,7 @@ send_line_delay = 100
 
 ### `upload_long_paste`
 
-If filehost is enabled, then automatically upload pasted text as a text file when it would cause the message input to exceed [`max_lines`](#max_lines) or the server's multiline limit.
+If filehost is enabled, then automatically upload pasted text as a text file when it would cause the message input to exceed [`max_lines`](#max_lines).
 The pasted text will be replaced with a link to the uploaded file in the message input.
 
 ```toml
@@ -1618,14 +1618,22 @@ Configure the animated dots shown next to the typing indicator text.
 
 Control whether the animated dots are shown.
 
+By default animations are enabled for focused windows.
+
+To animate the typing indicators when Halloy is unfocused, set to `"always"`.
+
 ```toml
-# Type: boolean
-# Values: true, false
-# Default: true
+# Type: string
+# Values: "focused", "always", "never"
+# Default: "focused"
 
 [buffer.typing.animation]
-enabled = true
+enabled = "focused"
 ```
+
+::: warning
+Typing indicator animations for unfocused windows will use more resources.
+:::
 
 #### `size`
 

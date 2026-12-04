@@ -3,8 +3,15 @@
 Added:
 
 - `sidebar.restore_on_launch` can restore queries and/or channels that were in the sidebar during the last session
+- It is now possible to leave a channel or browse its history while not being connected to it
+  - `/leave` parts while keeping the window open.
+  - `/close` is now the alias for `/part`
+  - `/open` is now an alias for `/msg`
+  - `/show` opens the history of a target without joining it
 - `buffer.text_input.auto_format` can be set to token-only formatting or a limited set of markdown features (in addition to the existing: markdown-only formatting, all formatting, and no formatting options)
 - Sidebar typing indicators for channels
+- Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
+- `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - Support for `soju.im/bouncer-networks-notify`
 - Sidebar shows the bouncer's upstream connection status for bouncer networks
 
@@ -15,6 +22,9 @@ Fixed:
 - Sent messages no longer briefly appear above the latest received messages when the server clock is ahead
 - Typing indicator only animates when window is focused
 - Utilize ISUPPORT parameters when parsing mode characters
+- End key scrolls to the end of the config file in config editor
+- Home/end keys scroll to the start/end of the channel discovery and search buffers
+- Chat history requests refused by the server no longer stay pending
 
 Changed:
 
@@ -23,11 +33,19 @@ Changed:
 - Default position right for sidebar typing indicators
 - Being kicked from a channel no longer closes the buffer
 - Disconnecting from a server no longer removes its channels and queries from the sidebar
+- `buffer.typing.animation.enabled` can now be set to `"focused"` (default), `"always"` and `"never"`
+- `buffer.typing_indicator` is now aliased to `buffer.typing`
+- `sidebar.typing_indicator` is now aliased to `sidebar.typing`
+- Automated dimming formula to produce more legible (i.e. less dimmed) colors for more themes;  dimming can be manually set with settings `buffer.nickname.away.dimmed`, `buffer.nickname.offline.dimmed`, `buffer.server_messages.default.dimmed`, etc
+- Sidebar "Leave channel" now parts without closing the buffer
+- Selecting a channel in channel discovery shows its history without joining
+- Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean
-- Feature requests: @sebbu2, @dimaguy
+- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold
+- Bug reports: @makoConstruct
+- Feature requests: @sebbu2, @Victorious3, @dimaguy
 
 # 2026.10 (2026-11-03)
 

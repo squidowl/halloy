@@ -135,13 +135,16 @@ impl<'de> Deserialize<'de> for NicknameClickAction {
 
 #[derive(Debug, Copy, Clone)]
 pub enum ChannelClickAction {
-    OpenChannel(BufferAction),
+    OpenChannel { action: BufferAction, join: bool },
     Noop,
 }
 
 impl Default for ChannelClickAction {
     fn default() -> Self {
-        Self::OpenChannel(BufferAction::default())
+        Self::OpenChannel {
+            action: BufferAction::default(),
+            join: true,
+        }
     }
 }
 
@@ -150,31 +153,37 @@ impl<'de> Deserialize<'de> for ChannelClickAction {
     where
         D: Deserializer<'de>,
     {
+        #[derive(Default, Deserialize)]
+        #[serde(default)]
+        struct OpenChannel {
+            action: BufferAction,
+            join: bool,
+        }
+
         #[derive(Deserialize)]
         #[serde(rename_all = "kebab-case")]
-        enum ClickAction {
-            OpenChannel(BufferAction),
-            #[serde(alias = "no-action")]
+        enum NoAction {
+            NoAction,
             Noop,
         }
 
         #[derive(Deserialize)]
         #[serde(untagged)]
         enum Action {
-            ClickAction(ClickAction),
+            OpenChannel(OpenChannel),
             BufferAction(BufferAction),
+            #[allow(dead_code)]
+            NoAction(NoAction),
         }
 
         match Action::deserialize(deserializer)? {
-            Action::ClickAction(click_action) => match click_action {
-                ClickAction::OpenChannel(buffer_action) => {
-                    Ok(ChannelClickAction::OpenChannel(buffer_action))
-                }
-                ClickAction::Noop => Ok(ChannelClickAction::Noop),
-            },
-            Action::BufferAction(buffer_action) => {
-                Ok(ChannelClickAction::OpenChannel(buffer_action))
+            Action::OpenChannel(OpenChannel { action, join }) => {
+                Ok(ChannelClickAction::OpenChannel { action, join })
             }
+            Action::BufferAction(action) => {
+                Ok(ChannelClickAction::OpenChannel { action, join: true })
+            }
+            Action::NoAction(_) => Ok(ChannelClickAction::Noop),
         }
     }
 }
@@ -182,10 +191,15 @@ impl<'de> Deserialize<'de> for ChannelClickAction {
 impl ChannelClickAction {
     pub fn buffer_action(&self) -> Option<BufferAction> {
         match self {
-            ChannelClickAction::OpenChannel(buffer_action) => {
-                Some(*buffer_action)
-            }
+            ChannelClickAction::OpenChannel { action, .. } => Some(*action),
             ChannelClickAction::Noop => None,
+        }
+    }
+
+    pub fn join(&self) -> bool {
+        match self {
+            ChannelClickAction::OpenChannel { join, .. } => *join,
+            ChannelClickAction::Noop => false,
         }
     }
 }

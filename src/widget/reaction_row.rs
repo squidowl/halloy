@@ -1,6 +1,6 @@
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use data::format::truncate_text;
 use data::isupport::CaseMap;
 use data::user::{ChannelUsers, Nick, User};
 use data::{Config, metadata};
@@ -285,51 +285,4 @@ fn visible_reactions(
     }
 
     reactions.into_values().collect()
-}
-
-pub fn truncate_text<'a>(text: &'a str, max_chars: usize) -> Cow<'a, str> {
-    if UnicodeSegmentation::graphemes(text, true).count() <= max_chars {
-        return text.into();
-    }
-
-    let mut truncated = UnicodeSegmentation::graphemes(text, true)
-        .take(max_chars)
-        .collect::<String>();
-    truncated.push('…');
-    truncated.into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::truncate_text;
-
-    #[test]
-    fn keeps_short_reaction_text() {
-        assert_eq!(truncate_text("hello", 5), "hello");
-    }
-
-    #[test]
-    fn truncates_ascii_to_limit() {
-        assert_eq!(truncate_text("hello world", 5), "hello…");
-    }
-
-    #[test]
-    fn truncates_unicode_graphemes() {
-        assert_eq!(truncate_text("cafe\u{301}", 4), "cafe\u{301}");
-    }
-
-    #[test]
-    fn limit_one_keeps_first_grapheme_when_truncated() {
-        assert_eq!(truncate_text("👍🏽👍🏽", 1), "👍🏽…");
-    }
-
-    #[test]
-    fn does_not_split_zwj_emoji_clusters() {
-        assert_eq!(truncate_text("👨‍👩‍👧‍👦x", 1), "👨‍👩‍👧‍👦…");
-    }
-
-    #[test]
-    fn does_not_split_combining_mark_clusters() {
-        assert_eq!(truncate_text("a\u{0301}b", 1), "a\u{0301}…");
-    }
 }

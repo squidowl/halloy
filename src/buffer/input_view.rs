@@ -9,14 +9,16 @@ use data::capabilities::{
     MultilineBatchKind, MultilineLimits, multiline_concat_lines,
 };
 use data::client::{self, ClientsContext};
-use data::config::buffer::text_input::{AutoFormat, Autocomplete, KeyBindings};
+use data::config::buffer::text_input::{
+    AutoFormat, Autocomplete, KeyBindings, MAX_LINES_DEFAULT,
+};
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
 use data::input::{self, CodeFence, RawInput};
 use data::rate_limit::TokenPriority;
 use data::server::Server;
-use data::target::Target;
+use data::target::{self, Target};
 use data::user::{ChannelUsers, Nick};
 use data::{Config, User, command, message, metadata, shortcut};
 use iced::Length::Fit;
@@ -66,6 +68,10 @@ pub enum Event {
         was_join_command: bool,
     },
     OpenBuffers {
+        server: Server,
+        targets: Vec<(Target, BufferAction)>,
+    },
+    ShowBuffers {
         server: Server,
         targets: Vec<(Target, BufferAction)>,
     },
@@ -214,15 +220,21 @@ fn paste_key_binding(
 pub fn view<'a>(
     state: &'a State,
     our_user: Option<&User>,
-    channel_state: Option<client::ChannelState>,
+    channel: Option<(&'a target::Channel, client::ChannelState)>,
     channel_users: Option<&'a ChannelUsers>,
     server: &'a Server,
     registry: &'a dyn metadata::Registry,
+    multiline_limits: Option<MultilineLimits>,
     config: &'a Config,
     theme: &'a Theme,
     filehost_url: Option<&'a str>,
 ) -> Element<'a, Message> {
     const INPUT_ROW_SPACING: u32 = 4;
+
+    let max_lines = composer_max_lines(
+        config.buffer.text_input.max_lines,
+        multiline_limits,
+    );
 
     let style = if let Some(notice) = &state.notice {
         match notice {
@@ -287,8 +299,7 @@ pub fn view<'a>(
                 iced::keyboard::Key::Named(
                     iced::keyboard::key::Named::Enter,
                 ) if key_press.modifiers.shift() => {
-                    (state.input_content.line_count()
-                        < config.buffer.text_input.max_lines)
+                    (state.input_content.line_count() < max_lines)
                         .then_some(text_editor::Binding::Enter)
                 }
                 //
@@ -501,7 +512,7 @@ pub fn view<'a>(
         reply_bar(reply_preview, channel_users, registry, config, theme)
     });
 
-    let joined = channel_state.is_none_or(|channel_state| {
+    let joined = channel.is_none_or(|(_, channel_state)| {
         channel_state == client::ChannelState::Joined
     });
 
@@ -522,8 +533,8 @@ pub fn view<'a>(
     .padding(8);
 
     let join_banner: Element<'a, Message> =
-        if channel_state == Some(client::ChannelState::Parted) {
-            join_banner(config)
+        if let Some((channel, client::ChannelState::Parted)) = channel {
+            join_banner(channel, config)
         } else {
             column![].into()
         };
@@ -694,7 +705,10 @@ fn reply_bar<'a>(
     .into()
 }
 
-fn join_banner<'a>(config: &'a Config) -> Element<'a, Message> {
+fn join_banner<'a>(
+    channel: &target::Channel,
+    config: &'a Config,
+) -> Element<'a, Message> {
     let font_size = config.font.size.map_or(theme::TEXT_SIZE, f32::from);
 
     let banner = column![
@@ -702,7 +716,7 @@ fn join_banner<'a>(config: &'a Config) -> Element<'a, Message> {
         container(
             row![
                 container(
-                    text("You have left this channel")
+                    text(format!("Viewing history of {channel}"))
                         .size(font_size - 1.0)
                         .line_height(1.0)
                         .style(theme::text::primary),
@@ -1302,7 +1316,12 @@ impl State {
                     clients.get_filehost(buffer.as_server()).is_some()
                         && config.filehost.paste();
 
-                let max_lines = config.buffer.text_input.max_lines;
+                let multiline_limits =
+                    clients.get_multiline_limits(buffer.as_server());
+                let max_lines = composer_max_lines(
+                    config.buffer.text_input.max_lines,
+                    multiline_limits,
+                );
 
                 let current = TextInfo {
                     bytes: self.input_content.text().len(),
@@ -1312,9 +1331,6 @@ impl State {
                 let limit = (config.buffer.text_input.upload_long_paste
                     && has_filehost)
                     .then(|| {
-                        let multiline_limits =
-                            clients.get_multiline_limits(buffer.as_server());
-
                         let max_bytes = multiline_limits.map_or_else(
                             || {
                                 buffer.target().map_or(usize::MAX, |target| {
@@ -1331,11 +1347,6 @@ impl State {
                             },
                             |limits| limits.max_bytes,
                         );
-
-                        let max_lines = multiline_limits
-                            .as_ref()
-                            .and_then(|limits| limits.max_lines)
-                            .map_or(max_lines, |limit| max_lines.min(limit));
 
                         TextInfo {
                             bytes: max_bytes,
@@ -2045,6 +2056,30 @@ impl State {
                         return (
                             Task::none(),
                             Some(Event::OpenBuffers {
+                                server: buffer.as_server().clone(),
+                                targets: targets
+                                    .into_iter()
+                                    .map(|target| match target {
+                                        Target::Channel(_) => (
+                                            target,
+                                            config
+                                                .actions
+                                                .buffer
+                                                .message_channel,
+                                        ),
+                                        Target::Query(_) => (
+                                            target,
+                                            config.actions.buffer.message_user,
+                                        ),
+                                    })
+                                    .collect(),
+                            }),
+                        );
+                    }
+                    command::Internal::ShowBuffers(targets) => {
+                        return (
+                            Task::none(),
+                            Some(Event::ShowBuffers {
                                 server: buffer.as_server().clone(),
                                 targets: targets
                                     .into_iter()
@@ -2856,7 +2891,7 @@ fn read_clipboard(
 ) -> Task<Message> {
     let handle_text = move |content| {
         handle_text_clipboard_content(content, max_lines, current, limit)
-            .unwrap_or(Task::none())
+            .unwrap_or_else(Task::none)
     };
 
     if has_filehost {
@@ -3167,6 +3202,17 @@ fn reset_undo_history(content: &mut text_editor::Content) {
     content.move_to(cursor);
 }
 
+fn composer_max_lines(
+    configured: Option<usize>,
+    limits: Option<MultilineLimits>,
+) -> usize {
+    configured.unwrap_or_else(|| {
+        limits
+            .and_then(|limits| limits.max_lines)
+            .unwrap_or(MAX_LINES_DEFAULT)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3393,5 +3439,38 @@ mod tests {
                 "text: {ghost_prefix}{ghost}{ghost_suffix} url: {url} motion: {motion}"
             );
         }
+    }
+
+    #[test]
+    fn composer_max_lines_uses_server_cap_when_unset() {
+        let limits = MultilineLimits {
+            max_bytes: 16384,
+            max_lines: Some(16),
+        };
+
+        assert_eq!(composer_max_lines(None, Some(limits)), 16);
+    }
+
+    #[test]
+    fn composer_max_lines_keeps_explicit_value() {
+        let limits = MultilineLimits {
+            max_bytes: 16384,
+            max_lines: Some(16),
+        };
+
+        assert_eq!(composer_max_lines(Some(3), Some(limits)), 3);
+        assert_eq!(composer_max_lines(Some(20), Some(limits)), 20);
+    }
+
+    #[test]
+    fn composer_max_lines_falls_back_to_five() {
+        assert_eq!(composer_max_lines(None, None), MAX_LINES_DEFAULT);
+
+        let limits = MultilineLimits {
+            max_bytes: 4096,
+            max_lines: None,
+        };
+
+        assert_eq!(composer_max_lines(None, Some(limits)), MAX_LINES_DEFAULT);
     }
 }

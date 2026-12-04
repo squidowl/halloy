@@ -5,7 +5,7 @@ use std::{fmt, ops};
 use iced_core::keyboard::{self, key};
 use serde::Deserialize;
 
-use crate::list_format;
+use crate::format;
 
 pub fn shortcut(key_bind: KeyBind, command: Command) -> Shortcut {
     Shortcut { key_bind, command }
@@ -241,7 +241,7 @@ impl From<Vec<Command>> for Commands {
 
 impl Commands {
     pub fn as_config_string(&self) -> String {
-        list_format::join(&self.0)
+        format::join(&self.0)
     }
 }
 
@@ -256,7 +256,7 @@ impl From<Vec<FocusCommand>> for FocusCommands {
 
 impl FocusCommands {
     pub fn as_config_string(&self) -> String {
-        list_format::join(&self.0)
+        format::join(&self.0)
     }
 }
 

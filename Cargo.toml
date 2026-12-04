@@ -27,7 +27,7 @@ hashbrown = { version = "0.17", features = ['serde'] }
 tokio = { version = "1.52.3" }
 futures = "0.3.32"
 thiserror = "2.0.18"
-jiff = { version = "0.2", features = ["serde"] }
+jiff = { version = "1.0", features = ["serde"] }
 bytes = "1.10.1"
 strum = { version = "0.28.0", features = ["derive"] }
 anyhow = "1.0.97"
@@ -72,11 +72,9 @@ tokio-stream = { workspace = true, features = ["fs"] }
 itertools = { workspace = true }
 emojis = { workspace = true }
 rand = { workspace = true }
-rand_chacha = { workspace = true }
 palette = { workspace = true }
 log = { workspace = true }
 uptime_lib = { workspace = true }
-nucleo-matcher = { workspace = true }
 reqwest = { workspace = true }
 const_format = { workspace = true }
 dirs = { workspace = true }
@@ -92,10 +90,8 @@ iced = { workspace = true, features = [
     "wayland",
     "x11",
     "crisp",
-    "web-colors",
     "highlighter",
 ] }
-percent-encoding = { workspace = true }
 unicode-segmentation = { workspace = true }
 
 data = { version = "0.1.0", path = "data" }
@@ -130,19 +126,16 @@ iced = { workspace = true, features = [
     "wayland",
     "x11",
     "crisp",
-    "web-colors",
     "debug",
 ] }
 
 [target.'cfg(windows)'.dependencies]
 iced = { workspace = true, features = [
-    "web-colors",
     "sysinfo",
 ] }
 
 [target.'cfg(windows)'.dev-dependencies]
 iced = { workspace = true, features = [
-    "web-colors",
     "sysinfo",
     "debug",
 ] }
@@ -162,7 +155,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "5.14.0", default-features = false, features = ["tokio"] }
+zbus = { version = "6.3", default-features = false, features = ["tokio"] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0.2"
@@ -207,9 +200,11 @@ items_after_statements = "deny"
 manual_is_variant_and = "deny"
 manual_string_new = "deny"
 map_unwrap_or = "deny"
+or_fun_call = "deny"
 redundant_closure_for_method_calls = "deny"
 semicolon_if_nothing_returned = "deny"
 uninlined_format_args = "deny"
+unnecessary_lazy_evaluations = "deny"
 unnecessary_wraps = "deny"
 
 [lints]

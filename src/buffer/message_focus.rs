@@ -252,6 +252,10 @@ impl Manager {
                                                 .actions
                                                 .buffer
                                                 .click_channel_name.buffer_action(),
+                                                config
+                                                .actions
+                                                .buffer
+                                                .click_channel_name.join(),
                                             );
                                             scroll_task = Task::done(
                                                 scroll_view::Message::Link(link),
@@ -538,6 +542,7 @@ impl FocusedMessage {
                                 .buffer
                                 .click_channel_name
                                 .buffer_action(),
+                            config.actions.buffer.click_channel_name.join(),
                         )),
                         ..FocusMenu::default()
                     },
@@ -557,7 +562,7 @@ impl FocusedMessage {
                         )
                     })
                     .filter(|url| !previews.contains_key(url))
-                    .map_or(Task::none(), |url| {
+                    .map_or_else(Task::none, |url| {
                         Task::done(scroll_view::Message::ContextMenu(
                             context_menu::Message::LoadUserAvatar(
                                 server.clone(),

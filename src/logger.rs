@@ -5,7 +5,7 @@ use std::{env, mem, panic, thread};
 use data::config;
 pub use data::log::{Error, Record};
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use log::Log;
 use tokio::sync::mpsc as tokio_mpsc;
 use tokio_stream::wrappers::ReceiverStream;
@@ -68,21 +68,21 @@ fn file_dispatch(
     }
 
     data::log::file(config.file_timestamp).ok().map(|log_file| {
-        let file_level_filter = env_rust_log
-            .map_or(log::LevelFilter::from(config.file_level), |env| {
-                env.to_level_filter()
-            });
+        let file_level_filter = env_rust_log.map_or_else(
+            || log::LevelFilter::from(config.file_level),
+            |env| env.to_level_filter(),
+        );
         let _ = FILE_LEVEL.set(file_level_filter);
 
         fern::Dispatch::new()
             .format(move |out, message, record| {
                 let zoned = match config.file_timestamp {
-                    config::logs::Timestamp::Local => Zoned::now(),
+                    config::logs::Timestamp::Local => ZonedDateTime::now(),
                     config::logs::Timestamp::Utc => {
-                        Zoned::now().with_time_zone(TimeZone::UTC)
+                        ZonedDateTime::now().with_time_zone(TimeZone::UTC)
                     }
                 };
-                let timestamp = Zoned::strftime(&zoned, "%H:%M:%S%.3f");
+                let timestamp = ZonedDateTime::strftime(&zoned, "%H:%M:%S%.3f");
 
                 if message
                     .as_str()

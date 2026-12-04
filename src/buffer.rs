@@ -81,6 +81,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffers(data::Server, Vec<(Target, BufferAction)>),
+    ShowBuffers(data::Server, Vec<(Target, BufferAction)>),
     OpenInternalBuffer(buffer::Internal),
     OpenServer(String),
     Reconnect(data::Server),
@@ -436,6 +437,9 @@ impl Buffer {
                     channel::Event::OpenBuffers(server, targets) => {
                         Event::OpenBuffers(server, targets)
                     }
+                    channel::Event::ShowBuffers(server, targets) => {
+                        Event::ShowBuffers(server, targets)
+                    }
                     channel::Event::OpenInternalBuffer(buffer) => {
                         Event::OpenInternalBuffer(buffer)
                     }
@@ -526,6 +530,9 @@ impl Buffer {
                     server::Event::OpenBuffers(server, targets) => {
                         Event::OpenBuffers(server, targets)
                     }
+                    server::Event::ShowBuffers(server, targets) => {
+                        Event::ShowBuffers(server, targets)
+                    }
                     server::Event::LeaveBuffers(targets, reason) => {
                         Event::LeaveBuffers(targets, reason)
                     }
@@ -582,6 +589,9 @@ impl Buffer {
                     }
                     query::Event::OpenBuffers(server, targets) => {
                         Event::OpenBuffers(server, targets)
+                    }
+                    query::Event::ShowBuffers(server, targets) => {
+                        Event::ShowBuffers(server, targets)
                     }
                     query::Event::OpenInternalBuffer(buffer) => {
                         Event::OpenInternalBuffer(buffer)
@@ -660,10 +670,20 @@ impl Buffer {
                         server,
                         channel,
                         buffer_action,
-                    ) => Event::OpenBuffers(
-                        server,
-                        vec![(Target::Channel(channel), buffer_action)],
-                    ),
+                        join,
+                    ) => {
+                        if join {
+                            Event::OpenBuffers(
+                                server,
+                                vec![(Target::Channel(channel), buffer_action)],
+                            )
+                        } else {
+                            Event::ShowBuffers(
+                                server,
+                                vec![(Target::Channel(channel), buffer_action)],
+                            )
+                        }
+                    }
                     channel_discovery::Event::ContextMenu(event) => {
                         Event::ContextMenu(event)
                     }
@@ -693,6 +713,14 @@ impl Buffer {
                         target,
                         buffer_action,
                     ) => Event::OpenBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    ),
+                    search::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Event::ShowBuffers(
                         server,
                         vec![(target, buffer_action)],
                     ),
@@ -780,8 +808,9 @@ impl Buffer {
         settings: Option<&'a buffer::Settings>,
         config: &'a Config,
         theme: &'a Theme,
-        is_focused: bool,
         sidebar: &'a sidebar::Sidebar,
+        is_focused_pane: bool,
+        is_focused_window: bool,
         channels_context: &'a dyn context_menu::ChannelsContext,
     ) -> Element<'a, Message> {
         match self {
@@ -796,7 +825,8 @@ impl Buffer {
                 settings,
                 config,
                 theme,
-                is_focused,
+                is_focused_pane,
+                is_focused_window,
                 channels_context,
             )
             .map(Message::Channel),
@@ -807,7 +837,7 @@ impl Buffer {
                 previews,
                 config,
                 theme,
-                is_focused,
+                is_focused_pane,
                 channels_context,
             )
             .map(Message::Server),
@@ -820,7 +850,8 @@ impl Buffer {
                 filter_chain,
                 config,
                 theme,
-                is_focused,
+                is_focused_pane,
+                is_focused_window,
                 channels_context,
             )
             .map(Message::Query),
@@ -1077,18 +1108,29 @@ impl Buffer {
 
         let mut scroll_task = Task::none();
 
-        if let Buffer::ConfigEditor(state) = self {
-            state.scroll_to_start();
-        } else if let Some((scroll_view, kind_ref)) =
-            self.scroll_view_mut_with_kind_ref()
-        {
-            let kind = history::Kind::from(kind_ref);
+        match self {
+            Buffer::ConfigEditor(state) => {
+                state.scroll_to_start();
+            }
+            Buffer::ChannelDiscovery(state) => {
+                scroll_task = state.scroll_to_start().map(Message::ChannelList);
+            }
+            Buffer::Search(state) => {
+                scroll_task = state.scroll_to_start().map(Message::Search);
+            }
+            _ => {
+                if let Some((scroll_view, kind_ref)) =
+                    self.scroll_view_mut_with_kind_ref()
+                {
+                    let kind = history::Kind::from(kind_ref);
 
-            scroll_task = scroll_view
-                .scroll_to_start(kind_ref, storage, config)
-                .map(move |message| {
-                    map_scroll_view_message(kind.clone(), message)
-                });
+                    scroll_task = scroll_view
+                        .scroll_to_start(kind_ref, storage, config)
+                        .map(move |message| {
+                            map_scroll_view_message(kind.clone(), message)
+                        });
+                }
+            }
         }
 
         focus_task.chain(scroll_task)
@@ -1103,18 +1145,29 @@ impl Buffer {
 
         let mut scroll_task = Task::none();
 
-        if let Buffer::ConfigEditor(state) = self {
-            state.scroll_to_start();
-        } else if let Some((scroll_view, kind_ref)) =
-            self.scroll_view_mut_with_kind_ref()
-        {
-            let kind = history::Kind::from(kind_ref);
+        match self {
+            Buffer::ConfigEditor(state) => {
+                state.scroll_to_end();
+            }
+            Buffer::ChannelDiscovery(state) => {
+                scroll_task = state.scroll_to_end().map(Message::ChannelList);
+            }
+            Buffer::Search(state) => {
+                scroll_task = state.scroll_to_end().map(Message::Search);
+            }
+            _ => {
+                if let Some((scroll_view, kind_ref)) =
+                    self.scroll_view_mut_with_kind_ref()
+                {
+                    let kind = history::Kind::from(kind_ref);
 
-            scroll_task = scroll_view
-                .scroll_to_end(kind_ref, storage, config)
-                .map(move |message| {
-                    map_scroll_view_message(kind.clone(), message)
-                });
+                    scroll_task = scroll_view
+                        .scroll_to_end(kind_ref, storage, config)
+                        .map(move |message| {
+                            map_scroll_view_message(kind.clone(), message)
+                        });
+                }
+            }
         }
 
         focus_task.chain(scroll_task)
@@ -1487,6 +1540,9 @@ fn map_message_feed_event(
         message_feed::Event::ContextMenu(event) => Event::ContextMenu(event),
         message_feed::Event::OpenBuffer(server, target, buffer_action) => {
             Event::OpenBuffers(server, vec![(target, buffer_action)])
+        }
+        message_feed::Event::ShowBuffer(server, target, buffer_action) => {
+            Event::ShowBuffers(server, vec![(target, buffer_action)])
         }
         message_feed::Event::GoToMessage(buffer, message, buffer_action) => {
             Event::GoToMessage(buffer, message, buffer_action)

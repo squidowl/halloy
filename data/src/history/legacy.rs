@@ -209,6 +209,7 @@ impl Message {
             direction: match self.direction {
                 Direction::Sent => message::Direction::Sent {
                     command: self.command,
+                    at: None,
                 },
                 Direction::Received => message::Direction::Received {
                     is_echo: self.is_echo,

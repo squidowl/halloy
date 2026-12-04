@@ -47,6 +47,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffers(data::server::Server, Vec<(Target, BufferAction)>),
+    ShowBuffers(data::server::Server, Vec<(Target, BufferAction)>),
     OpenInternalBuffer(buffer::Internal),
     OpenServer(String),
     Reconnect(data::server::Server),
@@ -178,6 +179,7 @@ pub fn view<'a>(
                     casemapping,
                     theme,
                     scroll_view::Message::Link,
+                    scroll_view::Message::OpenUrl,
                     None,
                     move |theme| {
                         theme::selectable_text::server(theme, server.as_ref())
@@ -215,6 +217,7 @@ pub fn view<'a>(
                     casemapping,
                     theme,
                     scroll_view::Message::Link,
+                    scroll_view::Message::OpenUrl,
                     None,
                     move |theme| theme::selectable_text::status(theme, *status),
                     move |theme| theme::font_style::status(theme, *status),
@@ -300,6 +303,7 @@ pub fn view<'a>(
                     casemapping,
                     theme,
                     scroll_view::Message::Link,
+                    scroll_view::Message::OpenUrl,
                     None,
                     move |theme| {
                         if rerouted_message {
@@ -366,6 +370,7 @@ pub fn view<'a>(
                 None,
                 &state.server,
                 registry,
+                clients.get_multiline_limits(&state.server),
                 config,
                 theme,
                 filehost_url,
@@ -458,6 +463,14 @@ impl Server {
                         server,
                         vec![(target, buffer_action)],
                     )),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    )),
                     scroll_view::Event::GoToMessage(..) => None,
                     scroll_view::Event::RequestOlderChathistory => None,
                     scroll_view::Event::PreviewChanged => None,
@@ -525,6 +538,10 @@ impl Server {
                         server,
                         targets,
                     }) => (command, Some(Event::OpenBuffers(server, targets))),
+                    Some(input_view::Event::ShowBuffers {
+                        server,
+                        targets,
+                    }) => (command, Some(Event::ShowBuffers(server, targets))),
                     Some(input_view::Event::LeaveBuffers {
                         targets,
                         reason,

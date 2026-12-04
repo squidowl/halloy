@@ -4,9 +4,7 @@ use data::bouncer::NetworkState;
 use data::buffer::{Buffer, BufferRef};
 use data::client::{self, ClientsContext};
 use data::config::server::SidebarVisibility;
-use data::config::sidebar::{
-    InternalBuffer, PrimaryIcon, TypingIndicatorBuffer,
-};
+use data::config::sidebar::{InternalBuffer, PrimaryIcon, TypingBuffer};
 use data::config::{self, Config, sidebar};
 use data::dashboard::{BufferAction, BufferFocusedAction};
 use data::history::{self, model};
@@ -48,6 +46,7 @@ pub enum Message {
     Swap(window::Id, pane_grid::Pane),
     Detach(buffer::Upstream),
     Join(buffer::Upstream),
+    Part(buffer::Upstream),
     Leave(buffer::Upstream),
     CloseAllQueries(Server, Vec<target::Query>),
     ToggleCommandBar,
@@ -82,6 +81,7 @@ pub enum Event {
     Swap(window::Id, pane_grid::Pane),
     Detach(buffer::Upstream),
     Join(buffer::Upstream),
+    Part(buffer::Upstream),
     Leave(buffer::Upstream),
     CloseAllQueries(Server, Vec<target::Query>),
     ToggleCommandBar,
@@ -440,6 +440,7 @@ impl Sidebar {
                 (Task::none(), Some(Event::Detach(buffer)))
             }
             Message::Join(buffer) => (Task::none(), Some(Event::Join(buffer))),
+            Message::Part(buffer) => (Task::none(), Some(Event::Part(buffer))),
             Message::Leave(buffer) => {
                 (Task::none(), Some(Event::Leave(buffer)))
             }
@@ -810,6 +811,7 @@ impl Sidebar {
         theme: &'a Theme,
         show_muted_buffers: bool,
         typing_animation: Option<&'a typing::Animation>,
+        is_focused_window: bool,
     ) -> Option<Element<'a, Message>> {
         if self.hidden {
             return None;
@@ -903,6 +905,7 @@ impl Sidebar {
                                 theme,
                                 collapse: &self.collapse,
                                 typing_animation,
+                                is_focused_window,
                             };
 
                             buffers.push(upstream_buffer_button(context));
@@ -1306,6 +1309,7 @@ enum Entry {
     Swap(window::Id, pane_grid::Pane),
     Detach,
     Join,
+    Part,
     Leave,
     Remove,
     ToggleCollapse,
@@ -1374,13 +1378,17 @@ impl Entry {
 
         if connected {
             match channel_state {
-                Some(client::ChannelState::Parted) => entries.push(Join),
-                Some(client::ChannelState::Joined) if supports_detach => {
-                    entries.push(Detach);
+                Some(client::ChannelState::Parted) => {
+                    entries.extend([Join, Leave]);
                 }
-                _ => {}
+                Some(client::ChannelState::Joined) => {
+                    if supports_detach {
+                        entries.push(Detach);
+                    }
+                    entries.extend([Part, Leave]);
+                }
+                _ => entries.push(Leave),
             }
-            entries.push(Leave);
         } else if connection_status.is_some()
             && matches!(
                 buffer,
@@ -1439,6 +1447,7 @@ struct UpstreamButtonContext<'a> {
     theme: &'a Theme,
     collapse: &'a collapse::State,
     typing_animation: Option<&'a typing::Animation>,
+    is_focused_window: bool,
 }
 
 fn upstream_buffer_title<'a>(
@@ -1558,6 +1567,7 @@ fn upstream_buffer_button<'a>(
         theme,
         collapse,
         typing_animation,
+        is_focused_window,
         ..
     } = &context;
 
@@ -1590,42 +1600,43 @@ fn upstream_buffer_button<'a>(
     let show_unread_title =
         indicators.unread && config.sidebar.unread_indicator.title;
 
-    let (can_show_typing, show_typing) =
-        if config.sidebar.show_typing(
-            TypingIndicatorBuffer::Channel,
+    let (can_show_typing, show_typing) = if config.buffer.typing.show
+        && config.sidebar.show_typing(
+            TypingBuffer::Channel,
             show_highlight_icon,
             show_unread_icon,
-        ) && let buffer::Upstream::Channel(server, channel) = &buffer
-        {
-            (
-                true,
-                clients.get_server_show_typing(server)
-                    && clients.has_channel_typing_users(server, channel),
-            )
-        } else if config.sidebar.show_typing(
-            TypingIndicatorBuffer::Query,
+        )
+        && let buffer::Upstream::Channel(server, channel) = &buffer
+    {
+        (
+            true,
+            clients.get_server_show_typing(server)
+                && clients.has_channel_typing_users(server, channel),
+        )
+    } else if config.buffer.typing.show
+        && config.sidebar.show_typing(
+            TypingBuffer::Query,
             show_highlight_icon,
             show_unread_icon,
-        ) && let buffer::Upstream::Query(server, query) = &buffer
-        {
-            (
-                true,
-                clients.get_server_show_typing(server)
-                    && clients.has_query_typing_users(server, query),
-            )
-        } else {
-            (false, false)
-        };
+        )
+        && let buffer::Upstream::Query(server, query) = &buffer
+    {
+        (
+            true,
+            clients.get_server_show_typing(server)
+                && clients.has_query_typing_users(server, query),
+        )
+    } else {
+        (false, false)
+    };
 
     // If configured to only show one indicator for a channel or query, hide
     // highlight and unread indicators.
     let show_highlight_icon = show_highlight_icon
-        && !(show_typing
-            && config.sidebar.typing_indicator.is_position_left_priority());
+        && !(show_typing && config.sidebar.typing.is_position_left_priority());
 
     let show_unread_icon = show_unread_icon
-        && !(show_typing
-            && config.sidebar.typing_indicator.is_position_left_priority());
+        && !(show_typing && config.sidebar.typing.is_position_left_priority());
 
     let bouncer_state = match (buffer, connection_status) {
         (
@@ -1734,12 +1745,13 @@ fn upstream_buffer_button<'a>(
     };
 
     let mut typing_indicator = if show_typing {
-        typing::animate_for_sidebar::<_>(
+        Some(typing::animate_for_sidebar::<_>(
             *typing_animation,
-            config.sidebar.typing_indicator.icon_height,
-            &config.buffer.typing.animation,
+            &config.sidebar.typing.animation,
+            *is_focused_window,
+            config.sidebar.typing.icon_height,
             theme.styles().text.secondary.color,
-        )
+        ))
     } else {
         None
     };
@@ -1763,7 +1775,7 @@ fn upstream_buffer_button<'a>(
         config,
         icon,
         indicator,
-        if config.sidebar.typing_indicator.is_position_left() {
+        if config.sidebar.typing.is_position_left() {
             std::mem::take(&mut typing_indicator)
         } else {
             None
@@ -1781,7 +1793,7 @@ fn upstream_buffer_button<'a>(
 
     content = content.extend(buffer_title);
 
-    if can_show_typing && config.sidebar.typing_indicator.is_position_right() {
+    if can_show_typing && config.sidebar.typing.is_position_right() {
         content = content.push(Space::new().width(Length::Fill));
 
         if let Some(typing_indicator) = typing_indicator {
@@ -2028,16 +2040,13 @@ fn upstream_buffer_context_menu<'a>(
                 Entry::Join => {
                     ("Join channel", Some(Message::Join(buffer.clone())))
                 }
+                Entry::Part => {
+                    ("Leave channel", Some(Message::Part(buffer.clone())))
+                }
                 Entry::Leave => (
                     match &buffer {
                         buffer::Upstream::Server(_) => "Disconnect from server",
-                        buffer::Upstream::Channel(_, _)
-                            if channel_state
-                                != Some(client::ChannelState::Joined) =>
-                        {
-                            "Close channel"
-                        }
-                        buffer::Upstream::Channel(_, _) => "Leave channel",
+                        buffer::Upstream::Channel(_, _) => "Close channel",
                         buffer::Upstream::Query(_, _) => "Close query",
                     },
                     Some(Message::Leave(buffer.clone())),
@@ -2434,10 +2443,9 @@ fn sidebar_icon<'a>(
     typing_indicator: Option<Element<'a, Message>>,
     dimensions: Dimensions,
 ) -> impl IntoIterator<Item = Element<'a, Message>> {
-    let show_typing_gutter =
-        config.sidebar.typing_indicator.is_position_left_gutter()
-            && config.sidebar.can_show_any_typing()
-            && !config.sidebar.position.is_horizontal();
+    let show_typing_gutter = config.sidebar.typing.is_position_left_gutter()
+        && config.sidebar.can_show_any_typing()
+        && !config.sidebar.position.is_horizontal();
 
     let (icon, icon_height, icon_left_spacing): (
         Option<Element<'a, Message>>,
@@ -2668,16 +2676,16 @@ impl From<&config::sidebar::Sidebar> for Dimensions {
             0
         };
 
-        let (typing_indicator_width, typing_indicator_height) =
-            if config.can_show_any_typing() {
-                (
-                    3 * config.typing_indicator.icon_height
-                        + 2 * typing::DOT_SIDEBAR_SPACING,
-                    config.typing_indicator.icon_height,
-                )
-            } else {
-                (0, 0)
-            };
+        let (typing_indicator_width, typing_indicator_height) = if config
+            .can_show_any_typing()
+        {
+            (
+                3 * config.typing.icon_height + 2 * typing::DOT_SIDEBAR_SPACING,
+                config.typing.icon_height,
+            )
+        } else {
+            (0, 0)
+        };
 
         Self {
             icon_size,

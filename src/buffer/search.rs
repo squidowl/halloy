@@ -13,7 +13,7 @@ use iced::widget::{
     text, text_input,
 };
 use iced::{ContentFit, Length, Task, padding};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use tokio::time;
 
@@ -36,6 +36,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffer(Server, Target, BufferAction),
+    ShowBuffer(Server, Target, BufferAction),
     GoToMessage(buffer::Upstream, message::MessageLink, BufferAction),
     OpenUrl(String),
 }
@@ -282,6 +283,22 @@ impl Search {
             focus
         }
     }
+
+    pub fn scroll_to_start(&self) -> Task<Message> {
+        operation::snap_to(
+            self.scrollable_id.clone(),
+            scrollable::RelativeOffset::START,
+            operation::Animation::Instant,
+        )
+    }
+
+    pub fn scroll_to_end(&self) -> Task<Message> {
+        operation::snap_to(
+            self.scrollable_id.clone(),
+            scrollable::RelativeOffset::END,
+            operation::Animation::Instant,
+        )
+    }
 }
 
 fn resolve(
@@ -334,13 +351,21 @@ fn feed_event(message: scroll_view::Message, config: &Config) -> Option<Event> {
                     buffer_action.unwrap_or_default(),
                 ))
             }
-            message::Link::Channel(server, channel, buffer_action) => {
+            message::Link::Channel(server, channel, buffer_action, join) => {
                 buffer_action.map(|buffer_action| {
-                    Event::OpenBuffer(
-                        server,
-                        Target::Channel(channel),
-                        buffer_action,
-                    )
+                    if join {
+                        Event::OpenBuffer(
+                            server,
+                            Target::Channel(channel),
+                            buffer_action,
+                        )
+                    } else {
+                        Event::ShowBuffer(
+                            server,
+                            Target::Channel(channel),
+                            buffer_action,
+                        )
+                    }
                 })
             }
             message::Link::Url(url) => Some(Event::OpenUrl(url)),
@@ -360,6 +385,7 @@ fn feed_event(message: scroll_view::Message, config: &Config) -> Option<Event> {
             message::Link::ExpandMessage(..)
             | message::Link::ContractMessage(..) => None,
         },
+        scroll_view::Message::OpenUrl(url) => Some(Event::OpenUrl(url)),
         _ => None,
     }
 }
@@ -406,7 +432,7 @@ pub fn view<'a>(
         .format
         .as_ref()
         .is_some_and(|format| !has_year(format));
-    let this_year = Zoned::now().year();
+    let this_year = ZonedDateTime::now().year();
     let mut last_date = None;
     let mut rows = vec![];
 

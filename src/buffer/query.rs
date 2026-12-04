@@ -1,5 +1,6 @@
 use data::buffer::{self, BuffersContext};
 use data::client::{self, ClientsContext};
+use data::config::server::DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT;
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
@@ -26,6 +27,7 @@ pub enum Message {
 pub enum Event {
     ContextMenu(context_menu::Event),
     OpenBuffers(Server, Vec<(Target, BufferAction)>),
+    ShowBuffers(Server, Vec<(Target, BufferAction)>),
     OpenInternalBuffer(buffer::Internal),
     OpenServer(String),
     Reconnect(Server),
@@ -60,7 +62,8 @@ pub fn view<'a>(
     filter_chain: FilterChain,
     config: &'a Config,
     theme: &'a Theme,
-    is_focused: bool,
+    is_focused_pane: bool,
+    is_focused_window: bool,
     channels_context: &'a dyn context_menu::ChannelsContext,
 ) -> Element<'a, Message> {
     let server = &state.server;
@@ -82,6 +85,12 @@ pub fn view<'a>(
                     .confirm_message_delivery
                     .is_target_query_included(query, server, casemapping)
             });
+    let message_delivery_failed_after = clients
+        .get_server_config(server)
+        .map_or(DEFAULT_CONFIRM_MESSAGE_DELIVERY_TIMEOUT, |server_config| {
+            server_config.confirm_message_delivery.failed_after
+        })
+        .into();
     let our_nick = clients.nickname(server);
     let our_user = our_nick.cloned().map(User::from);
     let show_typing = clients.get_server_show_typing(server);
@@ -107,6 +116,7 @@ pub fn view<'a>(
         prefix,
         registry,
         confirm_message_delivery,
+        message_delivery_failed_after,
         can_send_reactions,
         can_send_unreactions,
         can_redact,
@@ -143,10 +153,18 @@ pub fn view<'a>(
     )
     .height(Length::Fill);
 
-    let typing = typing::view(typing_text, typing_animation, config, theme);
+    let typing = typing::view(
+        typing_text,
+        typing_animation,
+        config,
+        theme,
+        is_focused_window,
+    );
 
     let show_text_input = match config.buffer.text_input.visibility {
-        data::config::buffer::text_input::Visibility::Focused => is_focused,
+        data::config::buffer::text_input::Visibility::Focused => {
+            is_focused_pane
+        }
         data::config::buffer::text_input::Visibility::Always => true,
     };
 
@@ -160,6 +178,7 @@ pub fn view<'a>(
             None,
             &state.server,
             registry,
+            clients.get_multiline_limits(server),
             config,
             theme,
             filehost_url,
@@ -340,6 +359,14 @@ impl Query {
                         server,
                         vec![(target, buffer_action)],
                     )),
+                    scroll_view::Event::ShowBuffer(
+                        server,
+                        target,
+                        buffer_action,
+                    ) => Some(Event::ShowBuffers(
+                        server,
+                        vec![(target, buffer_action)],
+                    )),
                     scroll_view::Event::GoToMessage(..) => None,
                     scroll_view::Event::RequestOlderChathistory => {
                         Some(Event::RequestOlderChathistory)
@@ -424,6 +451,10 @@ impl Query {
                         server,
                         targets,
                     }) => (command, Some(Event::OpenBuffers(server, targets))),
+                    Some(input_view::Event::ShowBuffers {
+                        server,
+                        targets,
+                    }) => (command, Some(Event::ShowBuffers(server, targets))),
                     Some(input_view::Event::LeaveBuffers {
                         targets,
                         reason,
