@@ -29,7 +29,11 @@ pub fn view<'a>(
 
     let content = column![
         selectable_rich_text::<Message, (), (), _, _>(spans)
-            .on_link(|()| Message::OpenURL(url.to_string()))
+            .on_link(|(), click| {
+                click
+                    .is_primary()
+                    .then(|| Message::OpenURL(url.to_string()))
+            })
             .align_x(iced::Alignment::Center),
         row![
             button(text("Upload"))
