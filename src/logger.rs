@@ -140,6 +140,7 @@ fn file_dispatch(
             )
             .level_for("data", file_level_filter)
             .level_for("ipc", file_level_filter)
+            .level_for("irc::connection::tls", file_level_filter)
             .level_for("halloy", file_level_filter)
     })
 }
@@ -169,6 +170,7 @@ fn pane_dispatch(
             )
             .level_for("data", channel_level_filter)
             .level_for("ipc", channel_level_filter)
+            .level_for("irc::connection::tls", channel_level_filter)
             .level_for("halloy", channel_level_filter),
         receiver,
     )

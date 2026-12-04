@@ -1,11 +1,17 @@
 # TLS Compatibility and Troubleshooting
 
-Halloy uses the [rustls](https://github.com/rustls/rustls) `ring` crypto
-provider for TLS connections. TLS 1.2 and TLS 1.3 are enabled, with the
-protocol versions, cipher suites, key exchange groups, and signature
-verification algorithms provided by rustls's secure defaults. The definitive
-listing of the default cipher suites can be found in the [`rustls`
-documentation](https://docs.rs/rustls/latest/rustls/crypto/ring/static.DEFAULT_CIPHER_SUITES.html).
+Halloy uses the AWS-LC provider for TLS. It supports TLS 1.2
+and TLS 1.3 with the [rustls AWS-LC cipher suite defaults](https://docs.rs/rustls/0.23.48/rustls/crypto/aws_lc_rs/static.DEFAULT_CIPHER_SUITES.html).
+
+TLS 1.3 prefers `X25519MLKEM768`, which combines X25519 with the post-quantum
+ML-KEM-768 algorithm for key establishment. The added protection applies when
+the connection negotiates the hybrid group. Classical P-384, X25519, and P-256
+remain available for compatibility. TLS 1.2 uses classical key exchange.
+
+Certificate authentication is a separate step, and servers can continue using
+RSA or ECDSA certificates. TLS protects the connection between Halloy and the IRC
+server. The server can read your messages, so hybrid TLS does not provide
+end-to-end IRC encryption.
 
 ## Troubleshooting a TLS handshake
 
@@ -16,9 +22,26 @@ algorithm, and key exchange group in common with Halloy.
 
 ::: tip
 [`dangerously_accept_invalid_certs`](/configuration/servers#dangerously_accept_invalid_certs)
-only disables certificate validation. It does not enable unsupported protocol
-versions, cipher suites, signature algorithms, or key exchange methods.
+skips certificate chain, hostname, and handshake signature verification. The
+connection still requires compatible TLS parameters.
 :::
+
+### Halloy logs
+
+Halloy records the negotiated TLS version, cipher suite, and key exchange group at
+DEBUG level. Set the thresholds in [logs configuration](/configuration/logs) to
+see the record in the file and Logs pane.
+
+```toml
+[logs]
+file_level = "debug"
+pane_level = "debug"
+```
+
+The file threshold defaults to `debug`. Restart Halloy after changing it and
+reconnect to see a new handshake record. The record describes client-side TLS
+completion. Client authentication at the server or IRC registration can still
+fail afterward.
 
 ### [OpenSSL](https://openssl-library.org/)
 
