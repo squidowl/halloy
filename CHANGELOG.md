@@ -12,6 +12,8 @@ Added:
 - Sidebar typing indicators for channels
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
+- `sidebar.wrap` to wrap top/bottom sidebar buffers into multiple rows
+- Horizontal sidebars can be scrolled with the mouse wheel without holding Shift
 
 Fixed:
 
