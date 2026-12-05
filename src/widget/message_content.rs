@@ -267,7 +267,10 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                 if config
                                     .buffer
                                     .nickname
-                                    .is_excluded(user.nickname(), casemapping)
+                                    .is_excluded_from_detection(
+                                        user.nickname(),
+                                        casemapping,
+                                    )
                                 {
                                     span(text)
                                         .font_maybe(
@@ -311,7 +314,10 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                 if config
                                     .buffer
                                     .nickname
-                                    .is_excluded(user.nickname(), casemapping)
+                                    .is_excluded_from_detection(
+                                        user.nickname(),
+                                        casemapping,
+                                    )
                                 {
                                     span(text)
                                         .font_maybe(

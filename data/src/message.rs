@@ -26,7 +26,7 @@ pub use self::with_context::MessageWithContext;
 use crate::buffer::BuffersContext;
 use crate::capabilities::LabeledResponseContext;
 use crate::client::Destination;
-use crate::config::buffer::nickname::is_excluded_nickname;
+use crate::config::buffer::nickname::ExcludeSet;
 use crate::config::buffer::{CondensationFormat, UsernameFormat};
 use crate::config::{self, Highlights};
 use crate::dashboard::BufferAction;
@@ -1851,7 +1851,7 @@ pub fn plain(text: String) -> Content {
     Content::Plain(text)
 }
 
-pub fn parse_fragments_with_highlights(
+pub(crate) fn parse_fragments_with_highlights(
     text: String,
     message_user: Option<&User>,
     channel_users: Option<&ChannelUsers>,
@@ -1860,7 +1860,7 @@ pub fn parse_fragments_with_highlights(
     highlights: &Highlights,
     server: &Server,
     casemapping: isupport::CaseMap,
-    exclude: &[String],
+    exclude: Option<&ExcludeSet>,
 ) -> (Content, Option<highlight::Kind>) {
     let mut highlight_kind = None;
     let mut sounds = HashSet::new();
@@ -1958,7 +1958,7 @@ pub fn parse_fragments_with_user(
         text,
         UserLookup::User(user),
         casemapping,
-        &[],
+        None,
     )
     .collect();
 
@@ -1970,20 +1970,28 @@ pub fn parse_fragments_with_users(
     channel_users: Option<&ChannelUsers>,
     casemapping: isupport::CaseMap,
 ) -> Content {
-    parse_fragments_with_users_excluding(text, channel_users, casemapping, &[])
+    let fragments = parse_fragments_with_users_inner(
+        text,
+        UserLookup::Channel(channel_users),
+        casemapping,
+        None,
+    )
+    .collect();
+
+    content_from_fragments(fragments)
 }
 
 pub(crate) fn parse_fragments_with_users_excluding(
     text: String,
     channel_users: Option<&ChannelUsers>,
     casemapping: isupport::CaseMap,
-    exclude: &[String],
+    exclude: &ExcludeSet,
 ) -> Content {
     let fragments = parse_fragments_with_users_inner(
         text,
         UserLookup::Channel(channel_users),
         casemapping,
-        exclude,
+        Some(exclude),
     )
     .collect();
 
@@ -2008,7 +2016,7 @@ fn parse_fragments_with_users_inner<'a>(
     text: String,
     users: UserLookup<'a>,
     casemapping: isupport::CaseMap,
-    exclude: &'a [String],
+    exclude: Option<&'a ExcludeSet>,
 ) -> impl Iterator<Item = Fragment> + use<'a> {
     let has_users = match users {
         UserLookup::Channel(channel_users) => {
@@ -2036,7 +2044,9 @@ fn parse_fragments_with_users_inner<'a>(
                                 (*user.nickname() == nick).then_some(user)
                             }
                         }?;
-                        if is_excluded_nickname(&nick, exclude, casemapping) {
+                        if exclude
+                            .is_some_and(|exclude| exclude.contains(&nick))
+                        {
                             return None;
                         }
                         Some(Fragment::User(user.clone(), text.to_owned()))
@@ -3248,7 +3258,7 @@ fn content<'a>(
                         format!("{} sets mode {modes}{args}", user.nickname()),
                         channel_users,
                         casemapping,
-                        &config.buffer.nickname.exclude,
+                        config.buffer.nickname.exclude_set(casemapping),
                     ),
                     None,
                 ))
@@ -3281,7 +3291,7 @@ fn content<'a>(
                         ),
                         Some(&channel_users),
                         casemapping,
-                        &config.buffer.nickname.exclude,
+                        config.buffer.nickname.exclude_set(casemapping),
                     ),
                     None,
                 ))
@@ -3312,7 +3322,7 @@ fn content<'a>(
                     &config.highlights,
                     server,
                     casemapping,
-                    &config.buffer.nickname.exclude,
+                    config.buffer.nickname.exclude_set(casemapping),
                 )
             {
                 return Some(action);
@@ -3347,7 +3357,7 @@ fn content<'a>(
                         text.clone(),
                         channel_users,
                         casemapping,
-                        &config.buffer.nickname.exclude,
+                        config.buffer.nickname.exclude_set(casemapping),
                     ),
                     None,
                 ))
@@ -3361,7 +3371,7 @@ fn content<'a>(
                     &config.highlights,
                     server,
                     casemapping,
-                    &config.buffer.nickname.exclude,
+                    Some(config.buffer.nickname.exclude_set(casemapping)),
                 ))
             }
         }
@@ -3624,7 +3634,7 @@ fn content<'a>(
                     },
                     Some(&target_users),
                     casemapping,
-                    &config.buffer.nickname.exclude,
+                    config.buffer.nickname.exclude_set(casemapping),
                 ),
                 None,
             ))
@@ -3841,7 +3851,7 @@ fn parse_action(
     highlights: &Highlights,
     server: &Server,
     casemapping: isupport::CaseMap,
-    exclude: &[String],
+    exclude: &ExcludeSet,
 ) -> Option<(Content, Option<highlight::Kind>)> {
     if !is_action(text) {
         return None;
@@ -3881,15 +3891,21 @@ pub fn action_text(
     channel_users: Option<&ChannelUsers>,
     casemapping: isupport::CaseMap,
 ) -> Content {
-    action_text_excluding(user, action, channel_users, casemapping, &[])
+    let text = if let Some(action) = action {
+        format!("{} {action}", user.nickname())
+    } else {
+        user.nickname().to_string()
+    };
+
+    parse_fragments_with_users(text, channel_users, casemapping)
 }
 
-pub fn action_text_excluding(
+pub(crate) fn action_text_excluding(
     user: &User,
     action: Option<&str>,
     channel_users: Option<&ChannelUsers>,
     casemapping: isupport::CaseMap,
-    exclude: &[String],
+    exclude: &ExcludeSet,
 ) -> Content {
     let text = if let Some(action) = action {
         format!("{} {action}", user.nickname())
@@ -3905,7 +3921,7 @@ pub fn action_text_excluding(
     )
 }
 
-pub fn action_text_with_highlights(
+pub(crate) fn action_text_with_highlights(
     user: &User,
     action: Option<&str>,
     channel_users: Option<&ChannelUsers>,
@@ -3914,7 +3930,7 @@ pub fn action_text_with_highlights(
     highlights: &Highlights,
     server: &Server,
     casemapping: isupport::CaseMap,
-    exclude: &[String],
+    exclude: &ExcludeSet,
 ) -> (Content, Option<highlight::Kind>) {
     let text = if let Some(action) = action {
         format!("{} {action}", user.nickname())
@@ -3931,7 +3947,7 @@ pub fn action_text_with_highlights(
         highlights,
         server,
         casemapping,
-        exclude,
+        Some(exclude),
     )
 }
 
@@ -4953,6 +4969,8 @@ mod tests {
         let channel_users = [User::from(Nick::from_str("A", casemapping))]
             .into_iter()
             .collect::<ChannelUsers>();
+        let excluded_a: crate::config::buffer::nickname::Nickname =
+            toml::from_str("exclude_from_detection = [\"A\"]").unwrap();
 
         assert_eq!(
             parse_fragments_with_users(
@@ -4971,7 +4989,7 @@ mod tests {
                 "a".into(),
                 Some(&channel_users),
                 casemapping,
-                &["A".into()],
+                excluded_a.exclude_set(casemapping),
             ),
             Content::Plain("a".into())
         );
@@ -4980,6 +4998,11 @@ mod tests {
             .into_iter()
             .map(|nick| User::from(Nick::from_str(nick, casemapping)))
             .collect::<ChannelUsers>();
+        let excluded_common_words: crate::config::buffer::nickname::Nickname =
+            toml::from_str(
+                "exclude_from_detection = [\"she\", \"night\", \"chat\"]",
+            )
+            .unwrap();
         let text =
             "She didn't go out last night, instead we stayed in for a chat.";
 
@@ -4988,7 +5011,7 @@ mod tests {
                 text.into(),
                 Some(&common_words),
                 casemapping,
-                &["she".into(), "night".into(), "chat".into()],
+                excluded_common_words.exclude_set(casemapping),
             ),
             Content::Plain(text.into())
         );
@@ -5103,7 +5126,7 @@ mod tests {
                     highlights,
                     &server,
                     casemapping,
-                    &[],
+                    None,
                 )
             {
                 if let Some(expected) = expected {
