@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::sync::{Arc, OnceLock};
+
 use fancy_regex::{Regex, RegexBuilder};
 use iced::Color as IcedColor;
 use serde::{Deserialize, Deserializer};
@@ -25,7 +28,9 @@ pub struct Nickname {
     pub shown_status: ShownStatus,
     pub truncate: Option<u16>,
     pub hide_consecutive: HideConsecutive,
-    pub exclude: Vec<String>,
+    pub exclude_from_detection: Vec<String>,
+    #[serde(skip)]
+    exclude_from_detection_cache: Arc<OnceLock<ExcludeCache>>,
 }
 
 impl Default for Nickname {
@@ -42,7 +47,8 @@ impl Default for Nickname {
             shown_status: ShownStatus::default(),
             truncate: None,
             hide_consecutive: HideConsecutive::default(),
-            exclude: vec![],
+            exclude_from_detection: vec![],
+            exclude_from_detection_cache: Arc::new(OnceLock::new()),
         }
     }
 }
@@ -55,20 +61,66 @@ impl Nickname {
             .map(|rule| rule.color)
     }
 
-    pub fn is_excluded(&self, nickname: &Nick, casemapping: CaseMap) -> bool {
-        is_excluded_nickname(nickname, &self.exclude, casemapping)
+    pub fn is_excluded_from_detection(
+        &self,
+        nickname: &Nick,
+        casemapping: CaseMap,
+    ) -> bool {
+        self.exclude_set(casemapping).contains(nickname)
+    }
+
+    pub(crate) fn exclude_set(&self, casemapping: CaseMap) -> &ExcludeSet {
+        self.exclude_from_detection_cache
+            .get_or_init(|| ExcludeCache::new(&self.exclude_from_detection))
+            .get(casemapping)
     }
 }
 
-pub(crate) fn is_excluded_nickname(
-    nickname: &Nick,
-    exclude: &[String],
-    casemapping: CaseMap,
-) -> bool {
-    exclude.iter().any(|excluded| {
-        Nick::from_str(excluded, casemapping).as_normalized_str()
-            == nickname.as_normalized_str()
-    })
+#[derive(Debug, Clone, Default)]
+struct ExcludeCache {
+    ascii: ExcludeSet,
+    rfc1459: ExcludeSet,
+    rfc1459_strict: ExcludeSet,
+    rfc7613: ExcludeSet,
+}
+
+impl ExcludeCache {
+    fn new(exclude: &[String]) -> Self {
+        let mut cache = Self::default();
+
+        for nickname in exclude {
+            cache.ascii.insert(CaseMap::ASCII.normalize(nickname));
+            cache.rfc1459.insert(CaseMap::RFC1459.normalize(nickname));
+            cache
+                .rfc1459_strict
+                .insert(CaseMap::RFC1459_STRICT.normalize(nickname));
+            cache.rfc7613.insert(CaseMap::RFC7613.normalize(nickname));
+        }
+
+        cache
+    }
+
+    fn get(&self, casemapping: CaseMap) -> &ExcludeSet {
+        match casemapping {
+            CaseMap::ASCII => &self.ascii,
+            CaseMap::RFC1459 => &self.rfc1459,
+            CaseMap::RFC1459_STRICT => &self.rfc1459_strict,
+            CaseMap::RFC7613 => &self.rfc7613,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ExcludeSet(HashSet<String>);
+
+impl ExcludeSet {
+    fn insert(&mut self, nickname: String) {
+        self.0.insert(nickname);
+    }
+
+    pub(crate) fn contains(&self, nickname: &Nick) -> bool {
+        self.0.contains(nickname.as_normalized_str())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -290,21 +342,60 @@ mod tests {
 
     #[test]
     fn deserializes_excluded_nicknames() {
-        let nickname: Nickname = toml::from_str("exclude = [\"A\"]").unwrap();
-        assert_eq!(nickname.exclude, vec!["A"]);
+        let nickname: Nickname =
+            toml::from_str("exclude_from_detection = [\"A\"]").unwrap();
+        assert_eq!(nickname.exclude_from_detection, vec!["A"]);
     }
 
     #[test]
     fn matches_excluded_nicknames_case_insensitively() {
-        let nickname: Nickname = toml::from_str("exclude = [\"she\"]").unwrap();
+        let nickname: Nickname =
+            toml::from_str("exclude_from_detection = [\"she\"]").unwrap();
         let casemapping = CaseMap::ASCII;
 
         let she = Nick::from_str("She", casemapping);
         let uppercase = Nick::from_str("SHE", casemapping);
         let chat = Nick::from_str("chat", casemapping);
 
-        assert!(nickname.is_excluded(&she, casemapping));
-        assert!(nickname.is_excluded(&uppercase, casemapping));
-        assert!(!nickname.is_excluded(&chat, casemapping));
+        assert!(nickname.is_excluded_from_detection(&she, casemapping));
+        assert!(nickname.is_excluded_from_detection(&uppercase, casemapping));
+        assert!(!nickname.is_excluded_from_detection(&chat, casemapping));
+    }
+
+    #[test]
+    fn matches_excluded_nicknames_with_each_casemapping() {
+        let nickname: Nickname =
+            toml::from_str("exclude_from_detection = [\"[\"]").unwrap();
+
+        let ascii_bracket = Nick::from_str("[", CaseMap::ASCII);
+        let ascii_brace = Nick::from_str("{", CaseMap::ASCII);
+        assert!(
+            nickname.is_excluded_from_detection(&ascii_bracket, CaseMap::ASCII)
+        );
+        assert!(
+            !nickname.is_excluded_from_detection(&ascii_brace, CaseMap::ASCII)
+        );
+
+        let rfc1459_bracket = Nick::from_str("[", CaseMap::RFC1459);
+        let rfc1459_brace = Nick::from_str("{", CaseMap::RFC1459);
+        assert!(
+            nickname
+                .is_excluded_from_detection(&rfc1459_bracket, CaseMap::RFC1459)
+        );
+        assert!(
+            nickname
+                .is_excluded_from_detection(&rfc1459_brace, CaseMap::RFC1459)
+        );
+
+        let rfc7613_bracket = Nick::from_str("[", CaseMap::RFC7613);
+        let rfc7613_brace = Nick::from_str("{", CaseMap::RFC7613);
+        assert!(
+            nickname
+                .is_excluded_from_detection(&rfc7613_bracket, CaseMap::RFC7613)
+        );
+        assert!(
+            !nickname
+                .is_excluded_from_detection(&rfc7613_brace, CaseMap::RFC7613)
+        );
     }
 }

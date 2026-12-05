@@ -884,7 +884,7 @@ regex = '''^\[.*\]$'''
 color = "#98C379"
 ```
 
-### `exclude`
+### `exclude_from_detection`
 
 Nicknames to exclude from message text detection. Excluded nicknames still
 render normally as message senders, but mentions in message text are shown as
@@ -893,14 +893,14 @@ history as well as new messages. This is an opt-in list; Halloy does not try to
 guess common words.
 
 Matching is casemapping-aware, not case-sensitive: under ASCII/RFC1459,
-`exclude = ["she"]` matches `she`, `She`, and `SHE`.
+`exclude_from_detection = ["she"]` matches `she`, `She`, and `SHE`.
 
 ```toml
 # Type: array of strings
 # Default: []
 
 [buffer.nickname]
-exclude = ["A", "she", "chat"]
+exclude_from_detection = ["A", "she", "chat"]
 ```
 
 ### `offline`
