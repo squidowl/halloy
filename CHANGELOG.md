@@ -1,5 +1,7 @@
 # Unreleased
 
+# 2026.10.1 (2026-12-05)
+
 Changed:
 
 - TLS now uses AWS-LC and prefers hybrid `X25519MLKEM768` for TLS 1.3. Classical TLS 1.3 and TLS 1.2 remain supported.
