@@ -301,7 +301,9 @@ fn channel_list_view<'a>(
                             .join(),
                     )),
             ])
-            .on_link(Message::Link)
+            .on_link(|link, click| {
+                click.is_primary().then(|| Message::Link(link))
+            })
             .context_menu(
                 move |link| {
                     context_menu::Entry::link_list(
