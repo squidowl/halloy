@@ -12,6 +12,8 @@ Added:
 - Sidebar typing indicators for channels
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
+- Support for `soju.im/bouncer-networks-notify`
+- Sidebar shows the bouncer's upstream connection status for bouncer networks
 
 Fixed:
 
@@ -44,7 +46,7 @@ Thanks:
 
 - Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler
 - Bug reports: @makoConstruct
-- Feature requests: @sebbu2, @Victorious3
+- Feature requests: @sebbu2, @Victorious3, @dimaguy
 
 # 2026.10 (2026-11-03)
 
