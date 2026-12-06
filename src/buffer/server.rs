@@ -193,6 +193,7 @@ pub fn view<'a>(
                     None,
                     config,
                     None,
+                    None,
                 );
 
                 Some(context_menu::message(
@@ -224,6 +225,7 @@ pub fn view<'a>(
                     Option::<fn(Color) -> Color>::None,
                     None,
                     config,
+                    None,
                 );
 
                 Some(row_with_timestamp(timestamp, content))
@@ -316,6 +318,7 @@ pub fn view<'a>(
                     Option::<fn(Color) -> Color>::None,
                     None,
                     config,
+                    Some(config.buffer.nickname.exclude_set(casemapping)),
                 );
 
                 Some(context_menu::message(

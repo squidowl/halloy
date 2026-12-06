@@ -360,6 +360,7 @@ pub fn message_row<'a>(
                 None,
                 config,
                 None,
+                Some(config.buffer.nickname.exclude_set(casemapping)),
             );
 
             Some(
@@ -417,6 +418,7 @@ pub fn message_row<'a>(
                 Option::<fn(Color) -> Color>::None,
                 None,
                 config,
+                Some(config.buffer.nickname.exclude_set(casemapping)),
             );
 
             Some(

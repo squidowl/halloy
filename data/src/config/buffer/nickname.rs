@@ -69,7 +69,7 @@ impl Nickname {
         self.exclude_set(casemapping).contains(nickname)
     }
 
-    pub(crate) fn exclude_set(&self, casemapping: CaseMap) -> &ExcludeSet {
+    pub fn exclude_set(&self, casemapping: CaseMap) -> &ExcludeSet {
         self.exclude_from_detection_cache
             .get_or_init(|| ExcludeCache::new(&self.exclude_from_detection))
             .get(casemapping)
@@ -111,14 +111,14 @@ impl ExcludeCache {
 }
 
 #[derive(Debug, Clone, Default)]
-pub(crate) struct ExcludeSet(HashSet<String>);
+pub struct ExcludeSet(HashSet<String>);
 
 impl ExcludeSet {
     fn insert(&mut self, nickname: String) {
         self.0.insert(nickname);
     }
 
-    pub(crate) fn contains(&self, nickname: &Nick) -> bool {
+    pub fn contains(&self, nickname: &Nick) -> bool {
         self.0.contains(nickname.as_normalized_str())
     }
 }

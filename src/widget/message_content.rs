@@ -1,4 +1,5 @@
 use data::appearance::theme::{FontStyle, nickname_color};
+use data::config::buffer::nickname::ExcludeSet;
 use data::config::display::nickname::Metadata;
 use data::target::Query;
 use data::{Config, Server, User, isupport, message, metadata, target};
@@ -26,6 +27,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
     color_transformation: Option<impl Fn(Color) -> Color>,
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
+    exclude_from_detection: Option<&ExcludeSet>,
 ) -> Element<'a, M> {
     message_content_impl::<(), M>(
         content,
@@ -45,6 +47,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
         nick_prefix_to_strip,
         config,
         None,
+        exclude_from_detection,
     )
 }
 
@@ -67,6 +70,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
     focused_fragment_index: Option<usize>,
+    exclude_from_detection: Option<&ExcludeSet>,
 ) -> Element<'a, M> {
     message_content_impl(
         content,
@@ -86,6 +90,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
         nick_prefix_to_strip,
         config,
         focused_fragment_index,
+        exclude_from_detection,
     )
 }
 
@@ -111,6 +116,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
     focused_fragment_index: Option<usize>,
+    exclude_from_detection: Option<&ExcludeSet>,
 ) -> Element<'a, M> {
     let color_from_user = |user: &User| -> Color {
         if let Some(color) = config
@@ -264,14 +270,9 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                     ))
                             }
                             data::message::Fragment::User(user, text) => {
-                                if config
-                                    .buffer
-                                    .nickname
-                                    .is_excluded_from_detection(
-                                        user.nickname(),
-                                        casemapping,
-                                    )
-                                {
+                                if exclude_from_detection.is_some_and(
+                                    |exclude| exclude.contains(user.nickname()),
+                                ) {
                                     span(text)
                                         .font_maybe(
                                             theme
@@ -311,14 +312,9 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                 user,
                                 text,
                             ) => {
-                                if config
-                                    .buffer
-                                    .nickname
-                                    .is_excluded_from_detection(
-                                        user.nickname(),
-                                        casemapping,
-                                    )
-                                {
+                                if exclude_from_detection.is_some_and(
+                                    |exclude| exclude.contains(user.nickname()),
+                                ) {
                                     span(text)
                                         .font_maybe(
                                             theme
