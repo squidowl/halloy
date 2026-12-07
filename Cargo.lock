@@ -1794,7 +1794,7 @@ dependencies = [
  "quote",
  "sha3",
  "strum",
- "syn 2.0.117",
+ "syn 3.0.3",
  "unicode-ident",
  "void",
 ]
