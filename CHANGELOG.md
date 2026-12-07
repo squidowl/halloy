@@ -12,6 +12,7 @@ Added:
 - Sidebar typing indicators for channels
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
+- `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
 
 Fixed:
 
@@ -42,9 +43,9 @@ Changed:
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler
+- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler, @ransagy
 - Bug reports: @makoConstruct
-- Feature requests: @sebbu2, @Victorious3
+- Feature requests: @sebbu2, @Victorious3, @RoboDanjal
 
 # 2026.10 (2026-11-03)
 

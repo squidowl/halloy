@@ -805,6 +805,12 @@ impl<'a> ChannelQueryLayout<'a> {
                             self.config,
                             focused_component
                                 .and_then(FocusedComponent::fragment_index),
+                            Some(
+                                self.config
+                                    .buffer
+                                    .nickname
+                                    .exclude_set(self.casemapping),
+                            ),
                         ),
                         redaction_message,
                         tooltip::Position::Top,
@@ -922,6 +928,7 @@ impl<'a> ChannelQueryLayout<'a> {
             },
             None,
             self.config,
+            None,
             None,
         );
 
@@ -1070,6 +1077,7 @@ impl<'a> ChannelQueryLayout<'a> {
             None,
             self.config,
             focused_component.and_then(FocusedComponent::fragment_index),
+            None,
         );
 
         (middle, container(message_content).into(), vec![])
@@ -1411,6 +1419,13 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                     formatter.config,
                     focused_component
                         .and_then(FocusedComponent::fragment_index),
+                    Some(
+                        formatter
+                            .config
+                            .buffer
+                            .nickname
+                            .exclude_set(formatter.casemapping),
+                    ),
                 );
 
                 let after_content = self
@@ -1454,6 +1469,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                     Option::<fn(Color) -> Color>::None,
                     None,
                     self.config,
+                    None,
                 );
 
                 Some((Some(marker), message, vec![]))
@@ -2044,6 +2060,12 @@ impl<'a> ChannelQueryLayout<'a> {
                         }),
                         tooltip_nick.as_deref(),
                         self.config,
+                        Some(
+                            self.config
+                                .buffer
+                                .nickname
+                                .exclude_set(self.casemapping),
+                        ),
                     ),
                     true,
                 )
