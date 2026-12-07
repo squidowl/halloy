@@ -43,9 +43,9 @@ Changed:
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler
+- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler, @ransagy
 - Bug reports: @makoConstruct
-- Feature requests: @sebbu2, @Victorious3
+- Feature requests: @sebbu2, @Victorious3, @RoboDanjal
 
 # 2026.10 (2026-11-03)
 
