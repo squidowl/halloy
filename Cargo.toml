@@ -98,7 +98,6 @@ data = { version = "0.1.0", path = "data" }
 ipc = { version = "0.1.0", path = "ipc" }
 irc = { version = "0.1.0", path = "irc" }
 
-signal-hook = "0.4"
 notify-rust = { version = "4.18", features = [ "images" ] }
 fern = "0.7.1"
 open = { version = "5.4.4", features = ["shellexecute-on-windows"] }
@@ -128,6 +127,9 @@ iced = { workspace = true, features = [
     "crisp",
     "debug",
 ] }
+
+[target.'cfg(target_family = "unix")'.dependencies]
+signal-hook = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 iced = { workspace = true, features = [

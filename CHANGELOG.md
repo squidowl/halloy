@@ -16,7 +16,6 @@ Added:
 
 Fixed:
 
-- Localization of default date separators and timestamp context menu formats
 - Context menu for condensed messages in the summary format
 - Sent messages no longer briefly appear above the latest received messages when the server clock is ahead
 - Typing indicator only animates when window is focused
@@ -27,7 +26,6 @@ Fixed:
 
 Changed:
 
-- Supported strftime formats; new list of supported specifiers is viewable at <https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications>
 - Markdown link formatting is only applied if the contents are link-shaped (specifically adheres to the [autolink](https://spec.commonmark.org/0.31.2/#autolink) format)
 - Default position right for sidebar typing indicators
 - Being kicked from a channel no longer closes the buffer
@@ -39,13 +37,30 @@ Changed:
 - Sidebar "Leave channel" now parts without closing the buffer
 - Selecting a channel in channel discovery shows its history without joining
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
-- TLS now uses AWS-LC and prefers hybrid `X25519MLKEM768` for TLS 1.3. Classical TLS 1.3 and TLS 1.2 remain supported. DEBUG logs show the negotiated TLS parameters.
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold, @cvengler, @ransagy
+- Contributions: @auronandace, @kasper93, @furudean, @rtmongold, @ransagy
 - Bug reports: @makoConstruct
 - Feature requests: @sebbu2, @Victorious3, @RoboDanjal
+
+# 2026.10.1 (2026-12-05)
+
+Fixed:
+
+- Localization of default date separators and timestamp context menu formats
+- Issue where \*-prefixed queries could halt history operation
+
+Changed:
+
+- TLS now uses AWS-LC and prefers hybrid `X25519MLKEM768` for TLS 1.3. Classical TLS 1.3 and TLS 1.2 remain supported.
+- DEBUG logs show negotiated TLS parameters.
+- Supported strftime formats; new list of supported specifiers is viewable at <https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications>
+
+Thanks:
+
+- Contributions: @cvengler, @auronandace. @sjm42
+- Bug reports: toby_prime, Nebula
 
 # 2026.10 (2026-11-03)
 
