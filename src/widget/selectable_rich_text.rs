@@ -13,7 +13,7 @@ use iced::widget::container;
 use iced::widget::text::{IntoFragment as _, LineHeight, Shaping};
 use iced::{
     self, Background, Border, Color, Element, Event, Font, Length, Pixels,
-    Point, Rectangle, Shadow, Size, Vector, alignment, mouse, widget,
+    Point, Rectangle, Shadow, Size, Vector, alignment, keyboard, mouse, widget,
 };
 use itertools::Itertools;
 
@@ -31,6 +31,9 @@ where
 {
     Rich::with_spans(spans)
 }
+
+type OnLinkClick<'a, Link, Message> =
+    Box<dyn Fn(Link, Click) -> Option<Message> + 'a>;
 
 /// A bunch of [`Rich`] text.
 #[allow(missing_debug_implementations)]
@@ -55,8 +58,7 @@ pub struct Rich<
     align_x: text::Alignment,
     align_y: alignment::Vertical,
     class: Theme::Class<'a>,
-    on_link: Option<Box<dyn Fn(Link) -> Message + 'a>>,
-    on_link_modified: Option<Box<dyn Fn(Link) -> Option<Message> + 'a>>,
+    on_link: Option<OnLinkClick<'a, Link, Message>>,
 
     context_menus: Vec<Element<'a, Message, Theme, Renderer>>,
     marker: PhantomData<Entry>,
@@ -82,7 +84,6 @@ where
             align_y: alignment::Vertical::Top,
             class: Theme::default(),
             on_link: None,
-            on_link_modified: None,
 
             context_menus: vec![],
             marker: PhantomData,
@@ -186,16 +187,11 @@ where
     }
 
     /// Sets the message handler for link clicks on the [`Rich`] text.
-    pub fn on_link(mut self, on_link: impl Fn(Link) -> Message + 'a) -> Self {
-        self.on_link = Some(Box::new(on_link));
-        self
-    }
-
-    pub fn on_link_modified(
+    pub fn on_link(
         mut self,
-        on_link_modified: impl Fn(Link) -> Option<Message> + 'a,
+        on_link: impl Fn(Link, Click) -> Option<Message> + 'a,
     ) -> Self {
-        self.on_link_modified = Some(Box::new(on_link_modified));
+        self.on_link = Some(Box::new(on_link));
         self
     }
 
@@ -261,9 +257,9 @@ where
         cursor: mouse::Cursor,
         bounds: Rectangle,
     ) -> Option<Message> {
-        let (span, press) = state
+        let (span, click) = state
             .span_pressed
-            .take_if(|(_, press)| press.button() == button)?;
+            .take_if(|(_, click)| click.button() == button)?;
         let position = cursor.position_in(bounds)?;
 
         if state.paragraph.hit_span(position)? != span {
@@ -271,19 +267,8 @@ where
         }
 
         let link = self.spans.get(span)?.link.clone()?;
-        let plain =
-            || self.on_link.as_ref().map(|on_link| on_link(link.clone()));
-        let modified = || {
-            self.on_link_modified
-                .as_ref()
-                .and_then(|on_link_modified| on_link_modified(link.clone()))
-        };
 
-        match press {
-            Press::Plain => plain(),
-            Press::Modified => modified().or_else(plain),
-            Press::Middle => modified(),
-        }
+        self.on_link.as_ref()?(link, click)
     }
 }
 
@@ -307,29 +292,31 @@ pub trait Link: Clone {
 
 impl Link for () {}
 
-pub fn is_modified(modifiers: iced::keyboard::Modifiers) -> bool {
-    modifiers.command() || modifiers.shift()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Press {
-    Plain,
-    Modified,
-    Middle,
+pub enum Click {
+    Mouse {
+        button: mouse::Button,
+        modifiers: keyboard::Modifiers,
+    },
+    Touch,
 }
 
-impl Press {
+impl Click {
+    pub fn is_primary(self) -> bool {
+        self.button() == mouse::Button::Left
+    }
+
     fn button(self) -> mouse::Button {
         match self {
-            Press::Plain | Press::Modified => mouse::Button::Left,
-            Press::Middle => mouse::Button::Middle,
+            Click::Mouse { button, .. } => button,
+            Click::Touch => mouse::Button::Left,
         }
     }
 }
 
 struct State<Link, P: Paragraph> {
     spans: Vec<Span<'static, Link>>,
-    span_pressed: Option<(usize, Press)>,
+    span_pressed: Option<(usize, Click)>,
     paragraph: P,
     hovered: bool,
     link_hovered: bool,
@@ -505,15 +492,18 @@ where
                 if let Some(position) = cursor.position_in(bounds)
                     && let Some(span) = state.paragraph.hit_span(position)
                 {
-                    let press = match event {
+                    let click = match event {
                         iced::Event::Mouse(mouse::Event::ButtonPressed {
+                            button,
                             modifiers,
-                            ..
-                        }) if is_modified(*modifiers) => Press::Modified,
-                        _ => Press::Plain,
+                        }) => Click::Mouse {
+                            button: *button,
+                            modifiers: *modifiers,
+                        },
+                        _ => Click::Touch,
                     };
 
-                    state.span_pressed = Some((span, press));
+                    state.span_pressed = Some((span, click));
                     shell.capture_event();
                 }
 
@@ -627,30 +617,39 @@ where
                 }
             }
             iced::Event::Mouse(mouse::Event::ButtonPressed {
-                button: mouse::Button::Middle,
-                ..
-            }) if self.on_link_modified.is_some() => {
+                button:
+                    button @ (mouse::Button::Middle
+                    | mouse::Button::Back
+                    | mouse::Button::Forward
+                    | mouse::Button::Other(_)),
+                modifiers,
+            }) => {
+                let click = Click::Mouse {
+                    button: *button,
+                    modifiers: *modifiers,
+                };
+
                 if state.span_pressed.is_none()
+                    && let Some(on_link) = self.on_link.as_ref()
                     && let Some(position) = cursor.position_in(bounds)
                     && let Some(span) = state.paragraph.hit_span(position)
-                    && self
-                        .spans
-                        .get(span)
-                        .is_some_and(|span| span.link.is_some())
+                    && let Some(link) =
+                        self.spans.get(span).and_then(|span| span.link.clone())
+                    && on_link(link, click).is_some()
                 {
-                    state.span_pressed = Some((span, Press::Middle));
+                    state.span_pressed = Some((span, click));
                     shell.capture_event();
                 }
             }
             iced::Event::Mouse(mouse::Event::ButtonReleased(
-                mouse::Button::Middle,
+                button @ (mouse::Button::Middle
+                | mouse::Button::Back
+                | mouse::Button::Forward
+                | mouse::Button::Other(_)),
             )) => {
-                if let Some(message) = self.take_released_link(
-                    state,
-                    mouse::Button::Middle,
-                    cursor,
-                    bounds,
-                ) {
+                if let Some(message) =
+                    self.take_released_link(state, *button, cursor, bounds)
+                {
                     shell.publish(message);
                 }
             }

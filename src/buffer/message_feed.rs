@@ -190,7 +190,9 @@ pub fn message_row<'a>(
                     )),
                 span(" "),
             ])
-            .on_link(scroll_view::Message::Link)
+            .on_link(|link, click| {
+                click.is_primary().then(|| scroll_view::Message::Link(link))
+            })
             .context_menu(
                 move |link| {
                     context_menu::Entry::link_list(
@@ -397,7 +399,9 @@ pub fn message_row<'a>(
                 ),
                 span(" "),
             ])
-            .on_link(scroll_view::Message::Link);
+            .on_link(|link, click| {
+                click.is_primary().then(|| scroll_view::Message::Link(link))
+            });
 
             let chantypes = clients.get_server_chantypes_or_default(server);
             let casemapping = clients.get_server_casemapping_or_default(server);
