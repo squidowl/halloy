@@ -235,7 +235,9 @@ impl<'de> Deserialize<'de> for OnMessage {
         #[derive(Deserialize)]
         #[serde(rename_all = "kebab-case")]
         pub enum Enum {
+            #[serde(alias = "focused-buffer")]
             Focused,
+            #[serde(alias = "open-buffers")]
             Open,
             None,
         }

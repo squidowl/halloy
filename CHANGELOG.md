@@ -23,7 +23,7 @@ Fixed:
 - End key scrolls to the end of the config file in config editor
 - Home/end keys scroll to the start/end of the channel discovery and search buffers
 - Chat history requests refused by the server no longer stay pending
-- When `mark_read.on_message` is `"focused"` or `"open"` messages will only be marked as read when Halloy is focused/active
+- When `mark_as_read.on_message` is `"focused-buffer"` or `"open-buffers"` messages will only be marked as read when Halloy is focused/active
 
 Changed:
 
@@ -38,6 +38,7 @@ Changed:
 - Sidebar "Leave channel" now parts without closing the buffer
 - Selecting a channel in channel discovery shows its history without joining
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
+- `mark_as_read.on_message` values renamed for clarity: `"focused"` → `"focused-buffer"` and `"open"` → `"open-buffers"`
 
 Thanks:
 
