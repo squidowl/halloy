@@ -1656,6 +1656,7 @@ impl Halloy {
                                 message,
                                 &self.clients,
                                 self.screen.buffers_context(),
+                                self.focused_window.is_some(),
                                 &self.config,
                             );
 

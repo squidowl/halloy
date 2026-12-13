@@ -395,6 +395,7 @@ impl Manager {
         message: Message,
         clients_context: &dyn ClientsContext,
         buffers_context: &dyn BuffersContext,
+        application_is_focused: bool,
         config: &Config,
     ) {
         match message {
@@ -430,7 +431,7 @@ impl Manager {
                     clients_context,
                     &config.buffer,
                 );
-                let mark = if accepted && !older {
+                let mark = if accepted && !older && application_is_focused {
                     let at_bottom = match config.buffer.mark_as_read.on_message
                     {
                         OnMessage::Focused => {
