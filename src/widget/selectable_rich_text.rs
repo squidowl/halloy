@@ -253,13 +253,12 @@ where
     fn take_released_link(
         &self,
         state: &mut State<Link, Renderer::Paragraph>,
-        button: mouse::Button,
+        release: Release,
         cursor: mouse::Cursor,
         bounds: Rectangle,
     ) -> Option<Message> {
-        let (span, click) = state
-            .span_pressed
-            .take_if(|(_, click)| click.button() == button)?;
+        let (span, click) =
+            state.span_pressed.take_if(|(_, click)| release == *click)?;
         let position = cursor.position_in(bounds)?;
 
         if state.paragraph.hit_span(position)? != span {
@@ -303,14 +302,69 @@ pub enum Click {
 
 impl Click {
     pub fn is_primary(self) -> bool {
-        self.button() == mouse::Button::Left
+        match self {
+            Click::Mouse { button, .. } => button == mouse::Button::Left,
+            Click::Touch => true,
+        }
     }
 
-    fn button(self) -> mouse::Button {
+    fn button(self) -> Option<mouse::Button> {
         match self {
-            Click::Mouse { button, .. } => button,
-            Click::Touch => mouse::Button::Left,
+            Click::Mouse { button, .. } => Some(button),
+            Click::Touch => None,
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Release {
+    Mouse { button: mouse::Button },
+    Touch,
+}
+
+impl Release {
+    pub fn is_primary(self) -> bool {
+        match self {
+            Release::Mouse { button } => button == mouse::Button::Left,
+            Release::Touch => true,
+        }
+    }
+
+    pub fn from_event(event: &Event) -> Option<Release> {
+        match event {
+            iced::Event::Mouse(mouse::Event::ButtonReleased(button)) => {
+                Some(Release::Mouse { button: *button })
+            }
+            iced::Event::Touch(touch::Event::FingerLifted { .. })
+            | iced::Event::Touch(touch::Event::FingerLost { .. }) => {
+                Some(Release::Touch)
+            }
+            _ => None,
+        }
+    }
+}
+
+impl PartialEq<Click> for Release {
+    fn eq(&self, other: &Click) -> bool {
+        match (self, other) {
+            (
+                Release::Mouse {
+                    button: release_button,
+                },
+                Click::Mouse {
+                    button: click_button,
+                    ..
+                },
+            ) => release_button == click_button,
+            (Release::Touch, Click::Touch) => true,
+            (_, _) => false,
+        }
+    }
+}
+
+impl PartialEq<Release> for Click {
+    fn eq(&self, other: &Release) -> bool {
+        other == self
     }
 }
 
@@ -522,12 +576,11 @@ where
             ))
             | iced::Event::Touch(touch::Event::FingerLifted { .. })
             | iced::Event::Touch(touch::Event::FingerLost { .. }) => {
-                if let Some(message) = self.take_released_link(
-                    state,
-                    mouse::Button::Left,
-                    cursor,
-                    bounds,
-                ) {
+                if let Some(message) =
+                    Release::from_event(event).and_then(|release| {
+                        self.take_released_link(state, release, cursor, bounds)
+                    })
+                {
                     shell.publish(message);
                 }
 
@@ -647,9 +700,12 @@ where
                 | mouse::Button::Forward
                 | mouse::Button::Other(_)),
             )) => {
-                if let Some(message) =
-                    self.take_released_link(state, *button, cursor, bounds)
-                {
+                if let Some(message) = self.take_released_link(
+                    state,
+                    Release::Mouse { button: *button },
+                    cursor,
+                    bounds,
+                ) {
                     shell.publish(message);
                 }
             }
