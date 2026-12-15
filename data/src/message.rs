@@ -1908,6 +1908,7 @@ pub fn parse_fragments_with_highlights(
                     parse_regex_fragments(
                         &m.regex,
                         text,
+                        None,
                         |text| {
                             sounds.extend(m.sound.iter().cloned());
                             highlight_kind.get_or_insert_with(|| {
@@ -2003,60 +2004,67 @@ fn parse_fragments_with_users_inner(
     };
 
     parse_fragments_inner(text).flat_map(move |fragment| {
+        let parse_user_fragments = |text, formatting| {
+            parse_regex_fragments(
+                &USER_REGEX,
+                text,
+                formatting,
+                |text| {
+                    let nick = Nick::from_str(text, casemapping);
+                    let user = match users {
+                        UserLookup::Channel(channel_users) => {
+                            channel_users?.get_by_nick(&nick)
+                        }
+                        UserLookup::User(user) => {
+                            (*user.nickname() == nick).then_some(user)
+                        }
+                    }?;
+                    Some(Fragment::User(user.clone(), text.to_owned()))
+                },
+                |(re_match, text)| {
+                    // attempting to skip matching of abbreviations
+                    // skip if preceded by period: `.<match>`
+                    if re_match.start() > 0
+                        && text[..re_match.start()].ends_with('.')
+                    {
+                        return true;
+                    }
+                    // skip if followed by period and non-period/whitespace: `<match>.[^\S\.]`
+                    if text[re_match.end()..].starts_with('.')
+                        && text[re_match.end() + 1..]
+                            .chars()
+                            .next()
+                            .is_some_and(|c| !c.is_whitespace() && c != '.')
+                    {
+                        return true;
+                    }
+                    false
+                },
+                false,
+                |matching: &str| {
+                    // extend filtering to strip possessives
+                    if let Some(stripped_matching) = matching.strip_suffix("'s")
+                    {
+                        Some((stripped_matching, Some("'s")))
+                    } else {
+                        Some((matching, None))
+                    }
+                },
+            )
+        };
+
         match fragment {
-            Fragment::Text(text) if !has_users => {
-                Either::Right(iter::once(Fragment::Text(text)))
+            Fragment::Text(text) if has_users => {
+                Either::Left(parse_user_fragments(text, None).into_iter())
             }
-            Fragment::Text(text) => Either::Left(
-                parse_regex_fragments(
-                    &USER_REGEX,
-                    text,
-                    |text| {
-                        let nick = Nick::from_str(text, casemapping);
-                        let user = match users {
-                            UserLookup::Channel(channel_users) => {
-                                channel_users?.get_by_nick(&nick)
-                            }
-                            UserLookup::User(user) => {
-                                (*user.nickname() == nick).then_some(user)
-                            }
-                        }?;
-                        Some(Fragment::User(user.clone(), text.to_owned()))
-                    },
-                    |(re_match, text)| {
-                        // attempting to skip matching of abbreviations
-                        // skip if preceded by period: `.<match>`
-                        if re_match.start() > 0
-                            && text[..re_match.start()].ends_with('.')
-                        {
-                            return true;
-                        }
-                        // skip if followed by period and non-period/whitespace: `<match>.[^\S\.]`
-                        if text[re_match.end()..].starts_with('.')
-                            && text[re_match.end() + 1..]
-                                .chars()
-                                .next()
-                                .is_some_and(|c| !c.is_whitespace() && c != '.')
-                        {
-                            return true;
-                        }
-                        false
-                    },
-                    false,
-                    |matching: &str| {
-                        // extend filtering to strip possessives
-                        if let Some(stripped_matching) =
-                            matching.strip_suffix("'s")
-                        {
-                            Some((stripped_matching, Some("'s")))
-                        } else {
-                            Some((matching, None))
-                        }
-                    },
+            Fragment::Formatted { text, formatting }
+                if has_users && !formatting.monospace =>
+            {
+                Either::Left(
+                    parse_user_fragments(text, Some(formatting)).into_iter(),
                 )
-                .into_iter(),
-            ),
-            fragment => Either::Right(iter::once(fragment)),
+            }
+            _ => Either::Right(iter::once(fragment)),
         }
     })
 }
@@ -2081,6 +2089,7 @@ fn parse_fragments_inner<'a>(
                 parse_regex_fragments(
                     &URL_REGEX,
                     text,
+                    None,
                     |url| {
                         Url::parse(url).ok().map(|canonical| {
                             Fragment::Url(canonical, url.to_string())
@@ -2099,6 +2108,7 @@ fn parse_fragments_inner<'a>(
                 parse_regex_fragments(
                     &CHANNEL_REGEX,
                     text,
+                    None,
                     |channel| Some(Fragment::Channel(channel.to_owned())),
                     |_| false,
                     true,
@@ -2158,6 +2168,7 @@ fn parse_fragments_inner<'a>(
 fn parse_regex_fragments<'a>(
     regex: &Regex,
     text: impl Into<Cow<'a, str>>,
+    formatting: Option<Formatting>,
     mut fragment_match: impl FnMut(&str) -> Option<Fragment>,
     should_skip: impl Fn((&Match, &str)) -> bool,
     filter_delimiters: bool,
@@ -2235,7 +2246,20 @@ fn parse_regex_fragments<'a>(
         merge_text_fragment(&mut fragments, &text[i..]);
     }
 
-    fragments
+    if let Some(formatting) = formatting {
+        fragments
+            .into_iter()
+            .map(|fragment| {
+                if let Fragment::Text(text) = fragment {
+                    Fragment::Formatted { text, formatting }
+                } else {
+                    fragment
+                }
+            })
+            .collect()
+    } else {
+        fragments
+    }
 }
 
 fn merge_text_fragment(fragments: &mut Vec<Fragment>, text: &str) {
@@ -4798,6 +4822,27 @@ mod tests {
                         "Susan".into(),
                     ),
                     Fragment::Text("...".into()),
+                ],
+            ),
+            (
+                (
+                    "\u{f}\u{11}println!(\"Susan\")\u{f} → \u{2}Susan is printed\u{f}"
+                        .to_string(),
+                    ["Susan"]
+                        .into_iter()
+                        .map(|nick| {
+                            User::from(Nick::from_str(nick, casemapping))
+                        })
+                        .collect::<ChannelUsers>(),
+                ),
+                vec![
+                    Fragment::Formatted { text: "println!(\"Susan\")".into(), formatting: Formatting { monospace: true, ..Formatting::default() }},
+                    Fragment::Text(" → ".into()),
+                    Fragment::User(
+                        User::from(Nick::from_str("Susan", casemapping)),
+                        "Susan".into(),
+                    ),
+                    Fragment::Formatted { text: " is printed".into(), formatting: Formatting { bold: true, ..Formatting::default() }},
                 ],
             ),
             (
