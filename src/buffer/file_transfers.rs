@@ -4,9 +4,9 @@ use data::{Config, file_transfer};
 use iced::widget::{
     Scrollable, button, center, column, container, scrollable, text,
 };
-use iced::{ContentFit, Length, Task};
+use iced::{ContentFit, Length, Task, Widget};
 
-use crate::widget::{Element, Text};
+use crate::widget::{Renderer, Text};
 use crate::{Theme, font, icon, theme};
 
 #[derive(Debug, Clone)]
@@ -21,7 +21,7 @@ pub fn view<'a>(
     file_transfers: &'a file_transfer::Manager,
     config: &'a Config,
     theme: &'a Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     if file_transfers.is_empty() {
         return center(container(
             column![
@@ -39,12 +39,12 @@ pub fn view<'a>(
             .spacing(8)
             .align_x(iced::Alignment::Center),
         ))
-        .into();
+        .boxed();
     }
 
     let column =
         column(file_transfers.list().enumerate().map(|(idx, transfer)| {
-            container(transfer_row::view(transfer, idx, theme)).into()
+            container(transfer_row::view(transfer, idx, theme)).boxed()
         }))
         .spacing(1)
         .padding([0, 2]);
@@ -59,7 +59,7 @@ pub fn view<'a>(
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .into()
+    .boxed()
 }
 
 #[derive(Debug, Default, Clone)]
@@ -131,19 +131,19 @@ mod transfer_row {
     use bytesize::ByteSize;
     use data::file_transfer::{self, FileTransfer};
     use iced::widget::{column, container, progress_bar, row, text};
-    use iced::{Length, alignment, padding};
+    use iced::{Length, Widget, alignment, padding};
     use jiff::SignedDuration;
 
     use super::Message;
     use crate::buffer::file_transfers::row_button;
-    use crate::widget::Element;
+    use crate::widget::Renderer;
     use crate::{Theme, font, icon, theme};
 
     pub fn view<'a>(
         transfer: &FileTransfer,
         idx: usize,
         theme: &'a Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let status = match &transfer.status {
             file_transfer::Status::PendingApproval
             | file_transfer::Status::PendingReverseConfirmation => {
@@ -157,7 +157,8 @@ mod transfer_row {
                         .font_maybe(
                             theme::font_style::secondary(theme).map(font::get),
                         ),
-                    ),
+                    )
+                    .boxed(),
                     file_transfer::Direction::Received => container(
                         text(format!(
                             "Transfer from {}. Accept to begin.",
@@ -167,7 +168,8 @@ mod transfer_row {
                         .font_maybe(
                             theme::font_style::secondary(theme).map(font::get),
                         ),
-                    ),
+                    )
+                    .boxed(),
                 }
             }
             file_transfer::Status::Queued => {
@@ -187,6 +189,7 @@ mod transfer_row {
                         theme::font_style::secondary(theme).map(font::get),
                     ),
                 )
+                .boxed()
             }
             file_transfer::Status::Ready => {
                 let direction = match transfer.direction {
@@ -205,6 +208,7 @@ mod transfer_row {
                         theme::font_style::secondary(theme).map(font::get),
                     ),
                 )
+                .boxed()
             }
             file_transfer::Status::Active {
                 transferred,
@@ -255,7 +259,7 @@ mod transfer_row {
                         progress_bar
                     ]
                     .spacing(0),
-                )
+                ).boxed()
             }
             file_transfer::Status::Completed { elapsed, sha256 } => {
                 let elapsed = SignedDuration::from_secs(
@@ -278,19 +282,21 @@ mod transfer_row {
                         theme::font_style::secondary(theme).map(font::get),
                     ),
                 )
+                .boxed()
             }
             file_transfer::Status::Failed { error } => container(
                 text(format!("Failed: {error}"))
                     .style(theme::text::error)
                     .font_maybe(theme::font_style::error(theme).map(font::get)),
-            ),
+            )
+            .boxed(),
         };
 
         let file_size = ByteSize::b(transfer.size);
         let filename =
             container(text(format!("{} ({file_size})", transfer.filename)));
 
-        let mut buttons = row![].align_y(iced::Alignment::Center).spacing(2);
+        let mut buttons = Vec::new();
         let content = column![filename, status]
             // Add 1 padding to make container odd sized
             // for proper icon centering
@@ -300,11 +306,11 @@ mod transfer_row {
 
         match &transfer.status {
             file_transfer::Status::PendingApproval => {
-                buttons = buttons.push(row_button(
+                buttons.push(row_button(
                     icon::checkmark(),
                     Message::Approve(transfer.id),
                 ));
-                buttons = buttons.push(row_button(
+                buttons.push(row_button(
                     icon::cancel(),
                     Message::Clear(transfer.id),
                 ));
@@ -312,26 +318,27 @@ mod transfer_row {
             file_transfer::Status::PendingReverseConfirmation
             | file_transfer::Status::Queued
             | file_transfer::Status::Ready => {
-                buttons = buttons.push(row_button(
+                buttons.push(row_button(
                     icon::cancel(),
                     Message::Clear(transfer.id),
                 ));
             }
             file_transfer::Status::Active { .. }
             | file_transfer::Status::Completed { .. } => {
-                buttons = buttons.push(row_button(
+                buttons.push(row_button(
                     icon::cancel(),
                     Message::Clear(transfer.id),
                 ));
             }
             file_transfer::Status::Failed { .. } => {
-                buttons = buttons.push(row_button(
+                buttons.push(row_button(
                     icon::cancel(),
                     Message::Clear(transfer.id),
                 ));
             }
         }
 
+        let buttons = row(buttons).align_y(iced::Alignment::Center).spacing(2);
         let row = row![content, buttons]
             .spacing(6)
             .align_y(iced::Alignment::Center);
@@ -341,16 +348,17 @@ mod transfer_row {
             .width(Length::Fill)
             .align_y(alignment::Vertical::Center)
             .style(move |theme| theme::container::table(theme, idx))
-            .into()
     }
 }
 
-fn row_button(icon: Text, message: Message) -> Element<Message> {
+fn row_button(
+    icon: Text,
+    message: Message,
+) -> impl Widget<Message, Theme, Renderer> {
     button(center(icon))
         .on_press(message)
         .padding(5)
         .width(22)
         .height(22)
         .style(|theme, status| theme::button::secondary(theme, status, false))
-        .into()
 }

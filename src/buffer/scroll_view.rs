@@ -18,10 +18,10 @@ use data::target::{self, Target};
 use data::{Config, Image, Preview, client, metadata};
 use hashbrown::{HashMap, HashSet};
 use iced::widget::{
-    self, Scrollable, button, column, container, row, rule, scrollable, sensor,
-    space, text,
+    self, Scrollable, Space, button, column, container, row, rule, scrollable,
+    sensor, space, text,
 };
-use iced::{Length, Size, Task, padding};
+use iced::{Length, Size, Task, Widget, padding};
 use jiff::SignedDuration;
 use jiff::civil::Date;
 use tokio::time;
@@ -33,7 +33,7 @@ use super::message_focus::{
 };
 use super::{context_menu, input_view};
 use crate::widget::user_display::UserDisplay;
-use crate::widget::{Element, notify_visibility};
+use crate::widget::{Column, Element, Renderer, notify_visibility};
 use crate::{Theme, buffer, font, theme};
 
 const SCROLL_TO_TIMEOUT: Duration = Duration::from_millis(300);
@@ -286,7 +286,7 @@ pub fn view<'a>(
     formatter: impl LayoutMessage<'a> + 'a,
     registry: &'a dyn metadata::Registry,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let divider_font_size =
         config.font.size.map_or(theme::TEXT_SIZE, f32::from) - 1.0;
 
@@ -300,13 +300,13 @@ pub fn view<'a>(
         ..
     }) = models.view(kind_ref, &state.limit, config)
     else {
-        return column![].into();
+        return Space::new().boxed();
     };
 
     if migrating {
         return container(text("Migrating, please wait."))
             .center(Length::Fill)
-            .into();
+            .boxed();
     }
 
     let top_row = if !cleared
@@ -713,7 +713,7 @@ pub fn view<'a>(
                     ) {
                         // Only show focus on the whole message when no link/preview
                         focus_outline(
-                            container(element).width(Length::Fill).into(),
+                            container(element).width(Length::Fill).boxed(),
                         )
                     } else if let Some((
                         keyed::Key::Message(history_id)
@@ -727,7 +727,7 @@ pub fn view<'a>(
                             .style(move |theme| {
                                 theme::container::highlighted(theme, alpha)
                             })
-                            .into()
+                            .boxed()
                     } else if state.hover_highlighted_message
                         == Some(*message.history_id())
                     {
@@ -739,7 +739,7 @@ pub fn view<'a>(
                                     HOVER_HIGHLIGHT_ALPHA,
                                 )
                             })
-                            .into()
+                            .boxed()
                     } else {
                         element
                     };
@@ -779,9 +779,9 @@ pub fn view<'a>(
                                 ),
                                 element
                             ]
-                            .into()
+                            .boxed()
                         } else {
-                            element
+                            element.boxed()
                         };
 
                     Some(keyed::message(message, content))
@@ -866,9 +866,9 @@ pub fn view<'a>(
             container(divider)
                 .width(Length::Fill)
                 .style(move |theme| theme::container::highlighted(theme, alpha))
-                .into()
+                .boxed()
         } else {
-            divider.into()
+            divider.boxed()
         }
     });
 
@@ -877,38 +877,41 @@ pub fn view<'a>(
     // claims a `spacing(line_spacing)` gap. Once a buffer is marked as read the
     // divider and the `new` column both empty out, stranding that spacing at
     // the end as blank space above the input.
-    let mut content_column = widget::Column::new()
+    let mut content_column = Column::new()
         .padding(padding::bottom(reserved_bottom_padding))
         .spacing(line_spacing);
 
     if let Some(top_row) = top_row {
-        content_column = content_column.push(top_row);
+        content_column = content_column.push(top_row.boxed());
     }
 
     if let Some(top_spacer) = top_spacer {
-        content_column = content_column.push(top_spacer);
+        content_column = content_column.push(top_spacer.boxed());
     }
 
     if !old.is_empty() {
-        content_column = content_column.push(column(old).spacing(line_spacing));
+        content_column =
+            content_column.push(column(old).spacing(line_spacing).boxed());
     }
 
     if let Some(divider) = divider {
         content_column =
-            content_column.push(keyed(keyed::Key::Divider, divider));
+            content_column.push(keyed(keyed::Key::Divider, divider).boxed());
     }
 
     if !new.is_empty() {
-        content_column = content_column.push(column(new).spacing(line_spacing));
+        content_column =
+            content_column.push(column(new).spacing(line_spacing).boxed());
     }
 
     if let Some(bottom_spacer) = bottom_spacer {
-        content_column = content_column.push(bottom_spacer);
+        content_column = content_column.push(bottom_spacer.boxed());
     }
 
-    let content =
-        sensor(content_column.push(space::vertical().height(line_spacing)))
-            .on_resize(Message::ContentResized);
+    let content = sensor(
+        content_column.push(space::vertical().height(line_spacing).boxed()),
+    )
+    .on_resize(Message::ContentResized);
 
     correct_viewport(
         Scrollable::new(container(content).width(Length::Fill).padding([0, 8]))
@@ -2361,7 +2364,7 @@ pub fn date_separator<'a, M: 'a>(
     ]
     .padding(2)
     .align_y(iced::Alignment::Center)
-    .into()
+    .boxed()
 }
 
 fn step_messages(height: f32, config: &Config) -> usize {
@@ -2373,9 +2376,11 @@ fn step_messages(height: f32, config: &Config) -> usize {
 pub mod keyed {
     use data::message::Searchable;
     use data::{history, message};
+    use iced::advanced::Widget as _;
     use iced::advanced::widget::{self, Operation};
-    use iced::{Rectangle, Size, Task, Vector, advanced};
+    use iced::{Rectangle, Size, Task, Vector, Widget, advanced};
 
+    use crate::Theme;
     use crate::widget::{Element, Renderer, decorate};
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -2417,7 +2422,7 @@ pub mod keyed {
 
     pub fn message<'a, Message: 'a>(
         message: &message::MessageDisplay,
-        inner: impl Into<Element<'a, Message>>,
+        inner: impl Widget<Message, Theme, Renderer> + 'a,
     ) -> Element<'a, Message> {
         keyed_row(
             Row {
@@ -2431,7 +2436,7 @@ pub mod keyed {
 
     pub fn keyed<'a, Message: 'a>(
         key: Key,
-        inner: impl Into<Element<'a, Message>>,
+        inner: impl Widget<Message, Theme, Renderer> + 'a,
     ) -> Element<'a, Message> {
         keyed_row(
             Row {
@@ -2445,7 +2450,7 @@ pub mod keyed {
 
     fn keyed_row<'a, Message: 'a>(
         row: Row,
-        inner: impl Into<Element<'a, Message>>,
+        inner: impl Widget<Message, Theme, Renderer> + 'a,
     ) -> Element<'a, Message> {
         decorate(inner)
             .operate(
@@ -2458,10 +2463,10 @@ pub mod keyed {
                       operation: &mut dyn advanced::widget::Operation<()>| {
                     let mut row = row;
                     operation.custom(None, layout.bounds(), &mut row);
-                    inner.as_widget_mut().operate(tree, layout, viewport, renderer, operation);
+                    inner.operate(tree, layout, viewport, renderer, operation);
                 },
             )
-            .into()
+            .boxed()
     }
 
     #[derive(Debug, Clone, Copy)]
@@ -2714,11 +2719,12 @@ mod correct_viewport {
 
     use iced::advanced::widget::operation::{Scrollable, scrollable};
     use iced::advanced::widget::{Id, Operation};
-    use iced::advanced::{self, shell, widget};
+    use iced::advanced::{self, Widget as _, shell, widget};
     use iced::widget::scrollable::{AbsoluteOffset, Anchor};
-    use iced::{Rectangle, Size, Task, Vector};
+    use iced::{Rectangle, Size, Task, Vector, Widget};
 
     use super::{Message, keyed};
+    use crate::Theme;
     use crate::widget::{Element, Renderer, decorate};
 
     #[derive(Debug, Default)]
@@ -2783,13 +2789,7 @@ mod correct_viewport {
             },
         );
 
-        inner.as_widget_mut().operate(
-            tree,
-            layout,
-            viewport,
-            renderer,
-            &mut operation,
-        );
+        inner.operate(tree, layout, viewport, renderer, &mut operation);
         operation.finish();
         drop(operation);
 
@@ -2807,7 +2807,7 @@ mod correct_viewport {
     }
 
     pub fn correct_viewport<'a>(
-        inner: impl Into<Element<'a, Message>>,
+        inner: impl Widget<Message, Theme, Renderer> + 'a,
         scrollable: iced::widget::Id,
         enabled: bool,
         resolve: impl Fn(
@@ -2857,9 +2857,7 @@ mod correct_viewport {
                             },
                         );
 
-                        inner
-                            .as_widget_mut()
-                            .operate(tree, layout, viewport, renderer, &mut operation);
+                        inner.operate(tree, layout, viewport, renderer, &mut operation);
                         operation.finish();
                         drop(operation);
 
@@ -2888,9 +2886,7 @@ mod correct_viewport {
                                         },
                                         widget::operation::Animation::Instant,
                                     );
-                                    inner
-                                        .as_widget_mut()
-                                        .operate(tree, layout, viewport, renderer, &mut operation);
+                                    inner.operate(tree, layout, viewport, renderer, &mut operation);
                                     operation.finish();
                                 }
                             }
@@ -2900,7 +2896,7 @@ mod correct_viewport {
                     let mut messages = shell::Bus::new();
                     let mut local_shell = shell.local(&mut messages);
 
-                    inner.as_widget_mut().update(
+                    inner.update(
                         tree,
                         event,
                         layout,
@@ -2965,7 +2961,7 @@ mod correct_viewport {
                       viewport: &iced::Rectangle,
                       renderer: &Renderer,
                       operation: &mut dyn advanced::widget::Operation<()>| {
-                    inner.as_widget_mut().operate(tree, layout, viewport, renderer, operation);
+                    inner.operate(tree, layout, viewport, renderer, operation);
 
                     let mut is_scroll_to = false;
 
@@ -2988,7 +2984,7 @@ mod correct_viewport {
                     }
                 },
             )
-            .into()
+            .boxed()
     }
 
     pub fn scroll_to<T: Send + 'static>(

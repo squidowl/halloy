@@ -1,10 +1,10 @@
 use data::{Config, buffer, client, server};
 use iced::widget::{column, combo_box, container, operation, text};
-use iced::{Length, Task, widget};
+use iced::{Length, Task, Widget, widget};
 
 use super::Focus;
-use crate::widget::{Element, double_pass, key_press};
-use crate::{theme, window};
+use crate::widget::{Renderer, double_pass, key_press};
+use crate::{Theme as AppTheme, theme, window};
 
 #[derive(Debug, Clone)]
 pub struct CommandBar {
@@ -84,7 +84,7 @@ impl CommandBar {
         config: &'a Config,
         main_window: window::Id,
         show_muted_buffers: bool,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, AppTheme, Renderer> + 'a {
         // 1px larger than default
         let font_size =
             config.font.size.map_or(theme::TEXT_SIZE, f32::from) + 1.0;
@@ -127,7 +127,7 @@ impl CommandBar {
                             text(command.to_string()).size(font_size)
                         }),
                     )
-                    .map(Element::from),
+                    .map(Widget::boxed),
             )
             // Give it some extra width
             .padding([0, 20]),
