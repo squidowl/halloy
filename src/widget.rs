@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 use data::Config;
-use iced::Color;
 use iced::advanced::text;
 use iced::widget::text::LineHeight;
+use iced::{Color, Widget};
 
 pub use self::anchored_overlay::anchored_overlay;
 pub use self::color_picker::color_picker;
@@ -48,17 +48,15 @@ pub mod user_display;
 
 pub type Renderer = iced::Renderer;
 pub type Element<'a, Message> = iced::Element<'a, Message, Theme, Renderer>;
-pub type Content<'a, Message> =
-    iced::widget::pane_grid::Content<'a, Message, Theme, Renderer>;
-pub type TitleBar<'a, Message> =
-    iced::widget::pane_grid::TitleBar<'a, Message, Theme, Renderer>;
-pub type Column<'a, Message> =
-    iced::widget::Column<'a, Message, Theme, Renderer>;
-pub type Row<'a, Message> = iced::widget::Row<'a, Message, Theme, Renderer>;
+pub type Content<'a, Message, T, W> =
+    iced::widget::pane_grid::Content<'a, Message, T, W, Theme, Renderer>;
+pub type TitleBar<'a, Message, W> =
+    iced::widget::pane_grid::TitleBar<'a, Message, W, Theme, Renderer>;
+pub type Column<'a, Message> = iced::widget::Column<Element<'a, Message>>;
+pub type Row<'a, Message> = iced::widget::Row<Element<'a, Message>>;
 pub type Text<'a> = iced::widget::Text<'a, Theme>;
-pub type Container<'a, Message> =
-    iced::widget::Container<'a, Message, Theme, Renderer>;
-pub type Button<'a, Message> = iced::widget::Button<'a, Message, Theme>;
+pub type Container<'a, W> = iced::widget::Container<'a, W, Theme>;
+pub type Button<'a, Message, W> = iced::widget::Button<'a, Message, W, Theme>;
 
 #[derive(Clone, Copy)]
 pub enum Marker {
@@ -131,41 +129,43 @@ where
         .style(style)
         .size(font_size)
         .shaping(text::Shaping::Basic)
-        .into();
+        .boxed();
 
     if let Some(on_press) = on_press {
-        marker = button::transparent_button(marker, on_press);
+        marker = button::transparent_button(marker, on_press).boxed();
     }
 
     if let Some(width) = width {
         iced::widget::container(marker)
             .width(width)
             .align_x(text::Alignment::Right)
-            .into()
+            .boxed()
     } else {
         marker
     }
 }
 
-pub fn color_dot<'a, M>(color: Color) -> Element<'a, M> {
+pub fn color_dot<'a, M>(color: Color) -> impl Widget<M, Theme, Renderer> + 'a {
     selectable_text(String::from("\u{E017}"))
         .line_height(LineHeight::Relative(1.0))
         .font(*font::ICON)
         .style(move |theme| theme::selectable_text::color_dot(theme, color))
         .size(ICON_SIZE)
-        .into()
 }
 
 pub mod button {
-    use super::Element;
+    use iced::Widget;
+
+    use crate::Theme;
     use crate::appearance::theme;
+    use crate::widget::Renderer;
 
     /// Transparent button which simply makes the given content
     /// into a clickable button without additional styling.
     pub fn transparent_button<'a, Message>(
-        content: impl Into<Element<'a, Message>>,
+        content: impl Widget<Message, Theme, Renderer> + 'a,
         message: Message,
-    ) -> Element<'a, Message>
+    ) -> impl Widget<Message, Theme, Renderer> + 'a
     where
         Message: Clone + 'a,
     {
@@ -173,12 +173,11 @@ pub mod button {
             .padding(0)
             .style(theme::button::bare)
             .on_press(message)
-            .into()
     }
 }
 
 pub mod image {
-    use iced::{ContentFit, Length, widget};
+    use iced::{ContentFit, Length, Widget, widget};
 
     use super::Element;
 
@@ -191,12 +190,12 @@ pub mod image {
             data::image::Format::Raster(_) => widget::image(&data.path)
                 .border_radius(if round_corners { 4 } else { 0 })
                 .content_fit(content_fit)
-                .into(),
+                .boxed(),
             data::image::Format::Svg => {
                 widget::svg(widget::svg::Handle::from_path(&data.path))
                     .width(Length::Shrink)
                     .content_fit(content_fit)
-                    .into()
+                    .boxed()
             }
         }
     }

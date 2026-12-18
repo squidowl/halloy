@@ -25,8 +25,8 @@ use data::{
 };
 use hashbrown::{HashMap, HashSet, hash_map};
 use iced::widget::pane_grid::{self, PaneGrid};
-use iced::widget::{center, column, container, row, stack, text};
-use iced::{Length, Size, Task, Vector, clipboard, padding};
+use iced::widget::{Space, center, container, stack, text};
+use iced::{Length, Size, Task, Vector, Widget, clipboard, padding};
 use jiff::Timestamp;
 
 use self::command_bar::CommandBar;
@@ -38,7 +38,7 @@ use crate::buffer::context_menu::ChannelsContext;
 use crate::buffer::{self, Buffer, FocusDirection};
 use crate::notification::{self, Notifications, toast};
 use crate::widget::{
-    Column, Element, Row, context_menu, selectable_text, shortcut,
+    Column, Element, Renderer, Row, context_menu, selectable_text, shortcut,
 };
 use crate::window::Window;
 use crate::{
@@ -1697,7 +1697,7 @@ impl Dashboard {
         config: &'a Config,
         theme: &'a Theme,
         is_focused_window: bool,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         if let Some(state) = self.panes.popout.get(&window) {
             let pane_gap = config.pane.gap.outer;
             let top_padding =
@@ -1740,20 +1740,29 @@ impl Dashboard {
             .height(Length::Fill)
             .padding(padding);
 
-            let base = Element::new(content)
+            let base = content
+                .boxed()
                 .map(move |message| Message::Pane(window, message));
             let base = self.with_command_bar_overlay(
-                base, window, servers, clients, version, config,
+                base.boxed(),
+                window,
+                servers,
+                clients,
+                version,
+                config,
             );
 
             return self.with_keyboard_shortcuts(base, config);
         } else if let Some(editor) = self.theme_editor.as_ref()
             && editor.window == window
         {
-            return editor.view(config, theme).map(Message::ThemeEditor);
+            return editor
+                .view(config, theme)
+                .map(Message::ThemeEditor)
+                .boxed();
         }
 
-        column![].into()
+        Space::new().boxed()
     }
 
     pub fn view<'a>(
@@ -1765,7 +1774,7 @@ impl Dashboard {
         config: &'a Config,
         theme: &'a Theme,
         is_focused_window: bool,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let pane_grid: Element<_> =
             PaneGrid::new(&self.panes.main, |id, pane, maximized| {
                 let is_focused_pane = self.panes.focus
@@ -1802,7 +1811,7 @@ impl Dashboard {
             .on_resize(6, pane::Message::PaneResized)
             .on_drag(pane::Message::PaneDragged)
             .spacing(config.pane.gap.inner)
-            .into();
+            .boxed();
 
         let pane_padding = match config.sidebar.position {
             data::config::sidebar::Position::Left => {
@@ -1844,21 +1853,21 @@ impl Dashboard {
                 self.typing_animation.as_ref(),
                 is_focused_window,
             )
-            .map(|e| e.map(Message::Sidebar));
+            .map(|e| e.map(Message::Sidebar).boxed());
 
         let content = match config.sidebar.position {
             data::config::sidebar::Position::Left
             | data::config::sidebar::Position::Top => {
                 vec![
-                    side_menu.unwrap_or_else(|| row![].into()),
-                    pane_grid.into(),
+                    side_menu.unwrap_or_else(|| Space::new().boxed()),
+                    pane_grid.boxed(),
                 ]
             }
             data::config::sidebar::Position::Right
             | data::config::sidebar::Position::Bottom => {
                 vec![
-                    pane_grid.into(),
-                    side_menu.unwrap_or_else(|| row![].into()),
+                    pane_grid.boxed(),
+                    side_menu.unwrap_or_else(|| Space::new().boxed()).boxed(),
                 ]
             }
         };
@@ -1868,12 +1877,12 @@ impl Dashboard {
             Column::with_children(content)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .into()
+                .boxed()
         } else {
             Row::with_children(content)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .into()
+                .boxed()
         };
 
         let base = self.with_command_bar_overlay(
@@ -1924,7 +1933,7 @@ impl Dashboard {
                 .padding(10.0)
                 .width(Length::Fill)
                 .align_x(iced::Alignment::Center)
-                .into()
+                .boxed()
             });
 
         let base = crate::widget::modal::top(
@@ -1974,10 +1983,10 @@ impl Dashboard {
                 .height(Length::Fill)
                 .style(theme::container::transparent_overlay),
             ]
-            .into()
+            .boxed()
         } else {
             // Wrap in stack so iced can track base properly
-            stack![base].into()
+            stack![base].boxed()
         }
     }
 
@@ -1986,7 +1995,7 @@ impl Dashboard {
         base: Element<'a, Message>,
         config: &'a Config,
     ) -> Element<'a, Message> {
-        shortcut(base, config.keyboard.shortcuts(), Message::Shortcut)
+        shortcut(base, config.keyboard.shortcuts(), Message::Shortcut).boxed()
     }
 
     pub fn handle_buffer_event(

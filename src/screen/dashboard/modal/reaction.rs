@@ -5,10 +5,10 @@ use hashbrown::HashSet;
 use iced::widget::{
     Scrollable, button, column, container, operation, scrollable, text_input,
 };
-use iced::{Length, Task};
+use iced::{Length, Task, Widget};
 
-use crate::widget::{Element, Row, key_press, text};
-use crate::{emoji, theme, widget};
+use crate::widget::{Element, Renderer, Row, key_press, text};
+use crate::{Theme, emoji, theme, widget};
 
 const MODAL_HEIGHT: f32 = 250.0;
 const EMOJI_BUTTON_WIDTH: f32 = 32.0;
@@ -137,7 +137,10 @@ impl State {
     }
 }
 
-pub fn view<'a>(state: &'a State, config: &'a Config) -> Element<'a, Message> {
+pub fn view<'a>(
+    state: &'a State,
+    config: &'a Config,
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let scale = theme::scale_for_font_size(&config.font);
     let filtered = state.filtered_emojis();
     let has_results = !filtered.is_empty();
@@ -159,14 +162,14 @@ pub fn view<'a>(state: &'a State, config: &'a Config) -> Element<'a, Message> {
             .smooth_scroll(config.runtime.smooth_scrolling)
             .width(Length::Fill)
             .height(Length::Fill)
-            .into()
+            .boxed()
     } else {
         container(text("No emoji matches"))
             .width(Length::Fill)
             .height(Length::Fill)
             .align_x(iced::alignment::Horizontal::Center)
             .align_y(iced::alignment::Vertical::Center)
-            .into()
+            .boxed()
     };
 
     let content = column![
@@ -195,7 +198,6 @@ pub fn view<'a>(state: &'a State, config: &'a Config) -> Element<'a, Message> {
         .height(Length::Fixed(MODAL_HEIGHT * scale))
         .padding(8.0 * scale)
         .style(theme::container::tooltip)
-        .into()
 }
 
 fn emoji_grid<'a>(
@@ -208,15 +210,18 @@ fn emoji_grid<'a>(
         .iter()
         .enumerate()
         .fold(Row::new().spacing(4.0 * scale), |row, (index, emoji)| {
-            row.push(emoji_button(
-                emoji,
-                already_reacted.contains(emoji.as_str()),
-                selection.is_some_and(|selection| selection == index),
-                scale,
-            ))
+            row.push(
+                emoji_button(
+                    emoji,
+                    already_reacted.contains(emoji.as_str()),
+                    selection.is_some_and(|selection| selection == index),
+                    scale,
+                )
+                .boxed(),
+            )
         })
         .wrap()
-        .into()
+        .boxed()
 }
 
 fn emoji_button<'a>(
@@ -224,7 +229,7 @@ fn emoji_button<'a>(
     already_reacted: bool,
     selection: bool,
     scale: f32,
-) -> widget::Button<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     button(
         container(text(emoji.as_str()).size(16.0 * scale))
             .width(Length::Fill)
@@ -238,6 +243,7 @@ fn emoji_button<'a>(
         theme::button::reaction(theme, status, already_reacted, selection)
     })
     .on_press(Message::SelectEmoji(Cow::Borrowed(emoji.as_str())))
+    .boxed()
 }
 
 fn normalized_query(query: &str) -> String {

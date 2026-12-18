@@ -3,11 +3,11 @@ use std::ops::RangeInclusive;
 use iced::advanced::renderer::Quad;
 use iced::advanced::text::{Paragraph, paragraph};
 use iced::advanced::widget::{Operation, Tree, operation, tree};
-use iced::advanced::{Layout, Widget, layout, mouse, renderer, text, widget};
+use iced::advanced::{Layout, layout, mouse, renderer, text, widget};
 use iced::widget::text::{Format, Fragment, IntoFragment, Wrapping};
 use iced::{
-    Border, Color, Element, Font, Length, Pixels, Point, Rectangle, Shadow,
-    Size, Task, alignment, touch,
+    Border, Color, Font, Length, Pixels, Point, Rectangle, Shadow, Size, Task,
+    alignment, touch,
 };
 
 pub use self::selection::selection;
@@ -119,7 +119,7 @@ where
     }
 }
 
-impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+impl<Message, Theme, Renderer> widget::Widget<Message, Theme, Renderer>
     for Text<'_, Theme>
 where
     Renderer: text::Renderer,
@@ -457,17 +457,6 @@ fn draw<Renderer>(
     );
 }
 
-impl<'a, Message, Theme, Renderer> From<Text<'a, Theme>>
-    for Element<'a, Message, Theme, Renderer>
-where
-    Renderer: text::Renderer + 'a,
-    Theme: Catalog + 'a,
-{
-    fn from(text: Text<'a, Theme>) -> Element<'a, Message, Theme, Renderer> {
-        Element::new(text)
-    }
-}
-
 #[derive(Debug, Default)]
 pub struct State<P: Paragraph> {
     paragraph: paragraph::Plain<P>,
@@ -599,3 +588,5 @@ impl Catalog for iced::Theme {
         class(self)
     }
 }
+
+impl<Theme: Catalog> widget::Meta for Text<'_, Theme> {}

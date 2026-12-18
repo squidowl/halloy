@@ -3,10 +3,10 @@ use data::history::{self, model, storage};
 use data::message::{self, Temporal};
 use data::{Config, Image, Preview, client, metadata, preview};
 use iced::widget::{container, row};
-use iced::{Length, Size, Task};
+use iced::{Length, Size, Task, Widget};
 
 use super::{context_menu, scroll_view};
-use crate::widget::{Element, selectable_text};
+use crate::widget::{Renderer, selectable_text};
 use crate::{Theme, font, theme};
 
 #[derive(Debug, Clone)]
@@ -29,7 +29,7 @@ pub fn view<'a>(
     config: &'a Config,
     theme: &'a Theme,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let messages = container(
         scroll_view::view(
             &state.scroll_view,
@@ -99,7 +99,7 @@ pub fn view<'a>(
                             selectable_text(" "),
                             message,
                         ]
-                        .into(),
+                        .boxed(),
                     )
                 }
                 _ => None,
@@ -115,7 +115,6 @@ pub fn view<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(8)
-        .into()
 }
 
 #[derive(Debug, Clone)]

@@ -2,9 +2,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use data::{Image, Server, config};
-use iced::Task;
+use iced::{Task, Widget};
 
-use crate::widget::Element;
+use crate::widget::Renderer;
 use crate::{Theme, image_animation, open_url, window};
 
 pub mod about;
@@ -234,31 +234,33 @@ impl Modal {
         &'a self,
         font: &'a config::Font,
         theme: &'a Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         match self {
             Modal::ReloadConfigurationError(error) => {
-                reload_configuration_error::view(error, font, theme)
+                reload_configuration_error::view(error, font, theme).boxed()
             }
             Modal::ServerConnect {
                 url: raw, config, ..
-            } => connect_to_server::view(raw, config, font, theme),
-            Modal::About(about) => about.view(font, theme),
+            } => connect_to_server::view(raw, config, font, theme).boxed(),
+            Modal::About(about) => about.view(font, theme).boxed(),
             Modal::PromptBeforeOpenUrl { url, window: _ } => {
-                prompt_before_open_url::view(url, font, theme)
+                prompt_before_open_url::view(url, font, theme).boxed()
             }
             Modal::ConfirmFileUpload {
                 url,
                 has_credentials,
                 window: _,
-            } => confirm_file_upload::view(url, *has_credentials, font, theme),
+            } => confirm_file_upload::view(url, *has_credentials, font, theme)
+                .boxed(),
             Modal::ImagePreview {
                 image,
                 timer,
                 animation,
                 window: _,
-            } => image_preview::view(image, timer, animation.as_ref(), theme),
+            } => image_preview::view(image, timer, animation.as_ref(), theme)
+                .boxed(),
             Modal::KeyringPassword(keyring_password) => {
-                keyring_password.view(font, theme)
+                keyring_password.view(font, theme).boxed()
             }
         }
     }

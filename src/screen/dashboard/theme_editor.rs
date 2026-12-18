@@ -10,12 +10,16 @@ use iced::widget::text::LineHeight;
 use iced::widget::{
     button, center, column, combo_box, container, row, text_input,
 };
-use iced::{Color, Length, Padding, Task, Vector, alignment, clipboard};
+use iced::{
+    Color, Length, Padding, Task, Vector, Widget, alignment, clipboard,
+};
 use strum::IntoEnumIterator;
 use tokio::time;
 
 use crate::theme::{self, Styles, Theme};
-use crate::widget::{Element, color_picker, font_style_pick_list, tooltip};
+use crate::widget::{
+    Element, Renderer, color_picker, font_style_pick_list, tooltip,
+};
 use crate::window::{self, Window};
 use crate::{icon, open_url, platform_specific, widget};
 
@@ -267,7 +271,7 @@ impl ThemeEditor {
         &'a self,
         config: &'a Config,
         theme: &'a Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let color = self
             .component
             .color(theme.styles())
@@ -321,13 +325,13 @@ impl ThemeEditor {
 
         let save = match self.save_result {
             Some(is_success) => status_button(is_success),
-            None => secondary_button("Save to Disk", Message::Save),
+            None => secondary_button("Save to Disk", Message::Save).boxed(),
         };
         let apply =
             secondary_button("Apply Colors & Font Styles", Message::Apply);
 
         let copy = if self.copied {
-            success_icon()
+            success_icon().boxed()
         } else {
             icon(icon::copy(), "Copy Theme to URL", Message::Copy, theme)
         };
@@ -375,7 +379,6 @@ impl ThemeEditor {
             .height(Length::Fill)
             .padding(padding)
             .style(theme::container::general)
-            .into()
     }
 }
 
@@ -398,16 +401,18 @@ fn icon<'a>(
     )
 }
 
-fn success_icon<'a>() -> Element<'a, Message> {
+fn success_icon<'a>() -> impl Widget<Message, Theme, Renderer> + 'a {
     button(center(icon::checkmark().style(theme::text::success)))
         .width(22)
         .height(22)
         .padding(5)
         .style(theme::button::bare)
-        .into()
 }
 
-fn secondary_button(label: &str, message: Message) -> Element<'_, Message> {
+fn secondary_button(
+    label: &str,
+    message: Message,
+) -> impl Widget<Message, Theme, Renderer> + '_ {
     button(
         container(label)
             .align_x(alignment::Horizontal::Center)
@@ -417,7 +422,6 @@ fn secondary_button(label: &str, message: Message) -> Element<'_, Message> {
     .width(Fill)
     .style(|theme, status| theme::button::secondary(theme, status, false))
     .on_press(message)
-    .into()
 }
 
 fn status_button<'a>(is_success: bool) -> Element<'a, Message> {
@@ -435,7 +439,7 @@ fn status_button<'a>(is_success: bool) -> Element<'a, Message> {
     .padding(5)
     .width(Fill)
     .style(|theme, status| theme::button::secondary(theme, status, false))
-    .into()
+    .boxed()
 }
 
 fn components() -> impl Iterator<Item = Component> {

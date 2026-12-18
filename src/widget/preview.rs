@@ -1,7 +1,7 @@
 use data::{Config, Preview, preview};
 use iced::Length::Fit;
 use iced::widget::{column, container, stack, text};
-use iced::{ContentFit, Fill, Padding};
+use iced::{ContentFit, Fill, Padding, Widget};
 
 use super::Element;
 use crate::widget::{animated_image, image};
@@ -23,7 +23,7 @@ pub fn preview_card_parts<'a, M: 'a>(
     let title = text(title)
         .style(theme::text::primary)
         .font_maybe(theme::font_style::primary(theme).map(font::get))
-        .into();
+        .boxed();
 
     let description = description
         .as_ref()
@@ -39,7 +39,7 @@ pub fn preview_card_parts<'a, M: 'a>(
             .clip(false)
             .height(Fit.max(config.preview.card.description_max_height))
         })
-        .into();
+        .boxed();
 
     let image = config.preview.card.show_image.then(|| {
         container(preview_image(
@@ -50,7 +50,7 @@ pub fn preview_card_parts<'a, M: 'a>(
         ))
         .padding(Padding::default().top(8))
         .height(Fit.max(config.preview.card.image_max_height))
-        .into()
+        .boxed()
     });
 
     (title, description, image)
@@ -73,7 +73,7 @@ pub fn preview_content<'a, M: 'a>(
                     .width(Fit.max(config.preview.card.max_width)),
             )
             .padding(8)
-            .into()
+            .boxed()
         }
 
         Preview::Image(img) => container(preview_image(
@@ -84,7 +84,7 @@ pub fn preview_content<'a, M: 'a>(
         ))
         .width(Fit.max(config.preview.image.max_width))
         .height(Fit.max(config.preview.image.max_height))
-        .into(),
+        .boxed(),
     }
 }
 
@@ -128,7 +128,7 @@ fn preview_image<'a, M: 'a>(
             .align_x(iced::alignment::Horizontal::Right)
             .align_y(iced::alignment::Vertical::Bottom)
         ]
-        .into()
+        .boxed()
     } else {
         image
     }

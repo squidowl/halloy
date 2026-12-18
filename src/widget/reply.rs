@@ -1,12 +1,12 @@
 use data::config::buffer::AccessLevelFormat;
 use data::user::ChannelUsers;
 use data::{Config, message, metadata};
-use iced::alignment;
 use iced::widget::text::Wrapping;
 use iced::widget::{row, text};
+use iced::{Widget, alignment};
 
 use crate::widget::user_display::UserDisplay;
-use crate::widget::{Element, Marker, message_content, message_marker};
+use crate::widget::{Element, Marker, Row, message_content, message_marker};
 use crate::{Theme, font, icon, theme};
 
 /// Generates an element like `↩ alice: hi bob`
@@ -27,7 +27,7 @@ pub fn reply_preview_content<'a, Message: 'a + std::clone::Clone>(
         return text("Replied to an unknown message")
             .style(theme::text::secondary)
             .size(text_size)
-            .into();
+            .boxed();
     };
 
     let mut row = if show_icon {
@@ -37,7 +37,7 @@ pub fn reply_preview_content<'a, Message: 'a + std::clone::Clone>(
                 .style(theme::text::primary)
         ]
     } else {
-        row![]
+        Row::new()
     }
     .spacing(spacing);
 
@@ -135,6 +135,7 @@ pub fn reply_preview_content<'a, Message: 'a + std::clone::Clone>(
                     color: theme::text::action(t)
                         .color
                         .map(|c| data::appearance::theme::alpha_color(c, 0.75)),
+                    selection: None,
                 }
             } else {
                 theme::text::secondary(t)
@@ -149,9 +150,9 @@ pub fn reply_preview_content<'a, Message: 'a + std::clone::Clone>(
                 .then(|| theme::font_style::action(theme).map(font::get))
                 .flatten(),
         )
-        .into();
+        .boxed();
 
     row.push(preview_text)
         .align_y(alignment::Vertical::Center)
-        .into()
+        .boxed()
 }
