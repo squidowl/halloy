@@ -2241,7 +2241,13 @@ fn send_reaction(
         },
     };
 
-    clients.send_from_buffer(buffer, command, None, None, TokenPriority::User)
+    clients.send_from_buffer(
+        buffer,
+        command,
+        message::ClientTags::default(),
+        None,
+        TokenPriority::User,
+    )
 }
 
 #[derive(Debug, Clone, Copy, Default)]

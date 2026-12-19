@@ -13,6 +13,11 @@ Added:
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
+- Support for the work-in-progress IRCv3 `+draft/mentions` client tag: nicknames accepted from autocomplete are sent as explicit mentions, and incoming mentions are rendered.
+  - A bar above the text input lists the nicknames a message will mention when sent
+  - `buffer.mentions.mode` chooses whether only completed nicknames are mentioned (`explicit`) or also nicknames typed out in full (`implicit`)
+  - `buffer.mentions.show_bar` can be set to disable the bar that appears above messages
+- Typing `@` triggers nick autocompletion
 
 Fixed:
 
@@ -39,6 +44,7 @@ Changed:
 - Selecting a channel in channel discovery shows its history without joining
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
 - `mark_as_read.on_message` values renamed for clarity: `"focused"` → `"focused-buffer"` and `"open"` → `"open-buffers"`
+- `buffer.reply.insert_nick` now defaults to `false`, since replies mention their author through `+draft/mentions`
 
 Thanks:
 

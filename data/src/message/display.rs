@@ -7,6 +7,7 @@ use url::Url;
 
 use super::{Content, Id, Message, Searchable, Source, Temporal, Time};
 use crate::redaction::Redaction;
+use crate::user::Nick;
 use crate::{User, config, history};
 
 /// An IRC message with additional data used to display the message.  The
@@ -139,6 +140,7 @@ impl MessageDisplay {
             redaction: self.inner.redaction.clone(),
             blocked: self.blocked,
             is_action: matches!(self.inner.source, Source::Action(_)),
+            mentions: self.inner.mentions.clone(),
         }
     }
 }
@@ -154,6 +156,7 @@ pub struct ReplyPreview {
     pub redaction: Option<Redaction>,
     pub blocked: bool,
     pub is_action: bool,
+    pub mentions: Vec<Nick>,
 }
 
 impl ReplyPreview {

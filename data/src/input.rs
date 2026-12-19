@@ -13,6 +13,7 @@ use nom::multi::{many_m_n, many0_count, many1_count};
 use nom::{Finish, IResult, Parser};
 use tokio::time::Duration;
 
+pub use self::draft::Draft;
 use crate::capabilities::{Capabilities, MultilineBatchKind};
 use crate::config::buffer::text_input::{AutoFormat, MarkdownFeatures};
 use crate::features::Features;
@@ -23,6 +24,8 @@ use crate::user::Nick;
 use crate::{
     Command, Config, Server, buffer, command, environment, isupport, message,
 };
+
+pub mod draft;
 
 const INPUT_HISTORY_LENGTH: usize = 100;
 
@@ -357,14 +360,14 @@ pub struct DraftReply {
 #[derive(Debug, Clone)]
 pub struct RawInput {
     pub buffer: buffer::Upstream,
-    pub text: String,
+    pub draft: Draft,
     pub reply: Option<DraftReply>,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Storage {
     sent: HashMap<buffer::Upstream, Vec<String>>,
-    draft_messages: HashMap<buffer::Upstream, String>,
+    draft_messages: HashMap<buffer::Upstream, Draft>,
     draft_reply: HashMap<buffer::Upstream, DraftReply>,
     cursor_position: HashMap<buffer::Upstream, (usize, usize)>,
     oldest_unsaved_draft_at: Option<Instant>,
@@ -379,11 +382,7 @@ impl Storage {
                 .get(buffer)
                 .map(Vec::as_slice)
                 .unwrap_or_default(),
-            draft_message: self
-                .draft_messages
-                .get(buffer)
-                .map(AsRef::as_ref)
-                .unwrap_or_default(),
+            draft: self.draft_messages.get(buffer),
             draft_reply: self.draft_reply.get(buffer),
             cursor_position: self.cursor_position.get(buffer),
         }
@@ -408,11 +407,11 @@ impl Storage {
             self.oldest_unsaved_draft_at = Some(Instant::now());
         }
 
-        if raw_input.text.is_empty() {
+        if raw_input.draft.is_empty() {
             self.draft_messages.remove(&raw_input.buffer);
         } else {
             self.draft_messages
-                .insert(raw_input.buffer.clone(), raw_input.text);
+                .insert(raw_input.buffer.clone(), raw_input.draft);
         }
         match raw_input.reply {
             Some(reply) => {
@@ -453,11 +452,11 @@ impl Storage {
             let drafts = self
                 .draft_messages
                 .iter()
-                .map(|(buffer, text)| {
+                .map(|(buffer, draft)| {
                     (
                         buffer.clone(),
                         SavedDraft {
-                            text: text.clone(),
+                            draft: draft.clone(),
                             reply: self.draft_reply.get(buffer).cloned(),
                         },
                     )
@@ -481,9 +480,9 @@ impl Storage {
                     log::debug!("loaded input drafts: {} drafts", drafts.len());
 
                     for (buffer, saved) in drafts {
-                        if !saved.text.is_empty() {
+                        if !saved.draft.is_empty() {
                             self.draft_messages
-                                .insert(buffer.clone(), saved.text);
+                                .insert(buffer.clone(), saved.draft);
                         }
                         if let Some(reply) = saved.reply {
                             self.draft_reply.insert(buffer, reply);
@@ -514,7 +513,8 @@ fn draft_path() -> PathBuf {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct SavedDraft {
-    pub text: String,
+    #[serde(rename = "text")]
+    pub draft: Draft,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<DraftReply>,
 }
@@ -570,7 +570,7 @@ fn load_drafts() -> Result<HashMap<buffer::Upstream, SavedDraft>, storage::Error
 #[derive(Debug, Clone, Copy)]
 pub struct Cache<'a> {
     pub history: &'a [String],
-    pub draft_message: &'a str,
+    pub draft: Option<&'a Draft>,
     pub draft_reply: Option<&'a DraftReply>,
     pub cursor_position: Option<&'a (usize, usize)>,
 }
@@ -619,6 +619,76 @@ fn remove_indent<'a>(
         |(_, unindented)| unindented,
     )
     .parse(input)
+}
+
+/// where the text of the message sent by `line` begins, as a byte offset into
+/// `line`. `None` when the line sends no message text: commands other than
+/// messages, and code blocks.
+///
+/// `code_fence` is the code block open before `line`, as given to [`parse`].
+pub fn message_start(
+    line: &str,
+    parsed: &Result<Parsed, Error>,
+    code_fence: Option<&CodeFence>,
+    casemapping: isupport::CaseMap,
+    config: &Config,
+) -> Option<usize> {
+    // inside a code block, or the fence closing one
+    if code_fence.is_some() {
+        return None;
+    }
+
+    // words before the message
+    let command_words = match parsed {
+        // can't be sent as is, so judge the line by its text
+        Err(_) => 0,
+        Ok(Parsed::Internal(_) | Parsed::CodeFence(_)) => return None,
+        Ok(parsed @ Parsed::Input(input)) => {
+            let words = match input.command() {
+                None => 0,
+                Some(command::Irc::Me(..)) => 1,
+                Some(command::Irc::Msg(..) | command::Irc::Notice(..))
+                    if parsed.multiline_content(casemapping).is_some() =>
+                {
+                    2
+                }
+                Some(_) => return None,
+            };
+
+            // an alias rewrites the line, so we can't trust the length
+            if words > 0 && command::invokes_alias(line, config) {
+                1
+            } else {
+                words
+            }
+        }
+    };
+
+    if command_words > 0 {
+        Some(skip_words(line, command_words))
+    } else if line.starts_with("//") {
+        Some(1)
+    } else if line.starts_with('/') {
+        None
+    } else {
+        Some(0)
+    }
+}
+
+/// the offset after the first `count` words of `line` and the whitespace
+/// following them
+fn skip_words(line: &str, count: usize) -> usize {
+    let mut offset = 0;
+
+    for _ in 0..count {
+        let rest = &line[offset..];
+        let word = rest.trim_start();
+        offset += rest.len() - word.len();
+        offset += word.find(char::is_whitespace).unwrap_or(word.len());
+    }
+
+    let rest = &line[offset..];
+    offset + rest.len() - rest.trim_start().len()
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -821,5 +891,107 @@ mod test {
 
             assert_eq!(parsed, expected);
         }
+    }
+
+    #[test]
+    fn message_start_finds_message_text() {
+        use crate::input::{Error, message_start};
+
+        let mut config = Config::default();
+        config
+            .buffer
+            .commands
+            .aliases
+            .insert("m".into(), "/msg $channel $1-".into());
+
+        let casemapping = isupport::CaseMap::default();
+        let buffer = buffer::Upstream::Channel(
+            Server {
+                name: "Libera".into(),
+                network: None,
+            },
+            target::Channel::from_str(
+                "##chat",
+                isupport::get_chantypes_or_default(&isupport::DEFAULT),
+                casemapping,
+            ),
+        );
+
+        let text = |text: &str| {
+            Ok(Parsed::Input(Input {
+                buffer: buffer.clone(),
+                content: Content::Text(text.to_owned()),
+            }))
+        };
+        let command = |command| {
+            Ok(Parsed::Input(Input::from_command(buffer.clone(), command)))
+        };
+        let disconnected = Err(Error::Command(command::Error::Disconnected));
+        let code_fence = CodeFence {
+            indent: 0,
+            backticks: 3,
+            info: None,
+        };
+
+        let start = |line, parsed: &Result<Parsed, Error>, code_fence| {
+            message_start(line, parsed, code_fence, casemapping, &config)
+        };
+
+        assert_eq!(start("hi bob", &text("hi bob"), None), Some(0));
+        assert_eq!(start("//me bob", &text("/me bob"), None), Some(1));
+        assert_eq!(
+            start(
+                "/me waves at bob",
+                &command(command::Irc::Me(
+                    "##chat".into(),
+                    "waves at bob".into()
+                )),
+                None,
+            ),
+            Some(4)
+        );
+        assert_eq!(
+            start(
+                "/msg  ##chat  hi bob",
+                &command(command::Irc::Msg("##chat".into(), "hi bob".into())),
+                None,
+            ),
+            Some(14)
+        );
+        // an alias's arguments all may end up in the message
+        assert_eq!(
+            start(
+                "/m hi bob",
+                &command(command::Irc::Msg("##chat".into(), "hi bob".into())),
+                None,
+            ),
+            Some(3)
+        );
+        // messages to other targets aren't sent from this buffer
+        assert_eq!(
+            start(
+                "/msg ##other hi bob",
+                &command(command::Irc::Msg("##other".into(), "hi bob".into())),
+                None,
+            ),
+            None
+        );
+        assert_eq!(
+            start(
+                "/whois bob",
+                &command(command::Irc::Whois(None, "bob".into())),
+                None,
+            ),
+            None
+        );
+        // inside a code block
+        assert_eq!(start("hi bob", &text("hi bob"), Some(&code_fence)), None);
+        assert_eq!(
+            start("```", &Ok(Parsed::CodeFence(code_fence.clone())), None),
+            None
+        );
+        // lines that can't be sent are judged by their text
+        assert_eq!(start("hi bob", &disconnected, None), Some(0));
+        assert_eq!(start("/kick bob", &disconnected, None), None);
     }
 }

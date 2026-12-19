@@ -120,6 +120,7 @@ impl Irc {
         &self,
         user: &User,
         channel_users: Option<&ChannelUsers>,
+        mentions: Option<&[Nick]>,
         server: &Server,
         chantypes: &[char],
         statusmsg: &[char],
@@ -175,7 +176,8 @@ impl Irc {
                             message_target,
                             message::parse_fragments_with_users(
                                 text.clone(),
-                                channel_users,
+                                message::UserLookup::channel(channel_users)
+                                    .restrict_to_mentions(mentions),
                                 casemapping,
                             ),
                             supports_echoes.then_some(Irc::Msg(
@@ -207,7 +209,8 @@ impl Irc {
                             message_target,
                             message::parse_fragments_with_users(
                                 text.clone(),
-                                channel_users,
+                                message::UserLookup::channel(channel_users)
+                                    .restrict_to_mentions(mentions),
                                 casemapping,
                             ),
                             supports_echoes.then_some(Irc::Notice(
@@ -237,6 +240,7 @@ impl Irc {
                         user,
                         Some(action),
                         channel_users,
+                        mentions,
                         casemapping,
                     ),
                     supports_echoes.then(|| self.clone()),
@@ -389,6 +393,13 @@ pub fn parse(
         filehost_url,
         config,
     )
+}
+
+/// whether `input` invokes a configured alias, which rewrites it before it is
+/// parsed as a command
+pub fn invokes_alias(input: &str, config: &Config) -> bool {
+    parse_input(input)
+        .is_ok_and(|(command, _, _)| alias::lookup(command, config).is_some())
 }
 
 fn parse_input(input: &str) -> Result<(&str, Vec<&str>, &str), Error> {

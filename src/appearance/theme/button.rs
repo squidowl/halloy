@@ -249,6 +249,28 @@ pub fn reaction(
     )
 }
 
+pub fn outline(theme: &Theme, status: Status) -> Style {
+    let foreground = theme.styles().text.primary.color;
+    let button_colors = theme.styles().buttons.secondary;
+
+    let background = match status {
+        Status::Active | Status::Disabled => None,
+        Status::Hovered => Some(button_colors.background),
+        Status::Pressed => Some(button_colors.background_hover),
+    };
+
+    Style {
+        background: background.map(Background::Color),
+        text_color: foreground,
+        border: Border {
+            radius: 4.0.into(),
+            color: theme.styles().general.border,
+            width: 1.0,
+        },
+        ..Default::default()
+    }
+}
+
 pub fn bare(_theme: &Theme, status: Status) -> Style {
     match status {
         Status::Active | Status::Pressed | Status::Hovered => Style {

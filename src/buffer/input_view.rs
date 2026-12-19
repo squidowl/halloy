@@ -9,13 +9,17 @@ use data::capabilities::{
     MultilineBatchKind, MultilineLimits, multiline_concat_lines,
 };
 use data::client::{self, ClientsContext};
+use data::config::buffer::mentions;
 use data::config::buffer::text_input::{
-    AutoFormat, Autocomplete, KeyBindings, MAX_LINES_DEFAULT,
+    AutoFormat, KeyBindings, MAX_LINES_DEFAULT,
 };
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
+use data::input::draft::Kind;
 use data::input::{self, CodeFence, RawInput};
+use data::isupport::CaseMap;
+use data::message::UserLookup;
 use data::rate_limit::TokenPriority;
 use data::server::Server;
 use data::target::{self, Target};
@@ -37,6 +41,7 @@ use tokio::time;
 use unicode_segmentation::UnicodeSegmentation;
 
 use self::completion::Completion;
+use self::composer::Composer;
 use self::exec::run as execute_shell_command;
 use super::message_focus::FocusDirection;
 use crate::widget::key_press::is_numpad;
@@ -49,7 +54,9 @@ use crate::widget::{
 use crate::{Theme, font, theme};
 
 mod completion;
+mod composer;
 mod exec;
+mod spans;
 
 const TYPING_REFRESH_INTERVAL: Duration = Duration::from_secs(4);
 
@@ -93,6 +100,11 @@ pub enum Event {
     ExitFocus,
     FocusAction(FocusAction),
 }
+#[derive(Debug, Clone)]
+pub struct OutgoingLine {
+    parsed: input::Parsed,
+    mentions: Vec<Nick>,
+}
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -115,7 +127,7 @@ pub enum Message {
     },
     SendLines {
         buffer: Upstream,
-        lines: VecDeque<input::Parsed>,
+        lines: VecDeque<OutgoingLine>,
     },
     Paste,
     SelectAll,
@@ -137,6 +149,7 @@ pub enum Message {
         to_nick: Nick,
     },
     ClearDraftReply,
+    RemoveMention(Nick),
     JoinChannel,
     NavigateFocus(FocusDirection, bool),
     ExitFocus,
@@ -221,15 +234,22 @@ pub fn view<'a>(
     state: &'a State,
     our_user: Option<&User>,
     channel: Option<(&'a target::Channel, client::ChannelState)>,
+    users: UserLookup<'_>,
     channel_users: Option<&'a ChannelUsers>,
     server: &'a Server,
     registry: &'a dyn metadata::Registry,
     multiline_limits: Option<MultilineLimits>,
+    can_send_mentions: bool,
     config: &'a Config,
     theme: &'a Theme,
     filehost_url: Option<&'a str>,
 ) -> Element<'a, Message> {
     const INPUT_ROW_SPACING: u32 = 4;
+
+    let our_nick = our_user.map(User::nickname);
+
+    let mentions_by_line =
+        state.mentions_by_line(users, our_nick, can_send_mentions, config);
 
     let max_lines = composer_max_lines(
         config.buffer.text_input.max_lines,
@@ -245,7 +265,7 @@ pub fn view<'a>(
         theme::text_editor::primary
     };
 
-    let text_input = text_editor(&state.input_content)
+    let text_input = text_editor(state.composer.content())
         .id(state.input_id.clone())
         .placeholder("Send message...")
         .padding([2, 4])
@@ -271,7 +291,7 @@ pub fn view<'a>(
             // Platform specific key bindings
             if let Some(binding) = platform_specific_key_bindings(
                 key_press.clone(),
-                state.input_content.selection().as_deref(),
+                state.composer.content().selection().as_deref(),
             ) {
                 return Some(binding);
             }
@@ -299,7 +319,7 @@ pub fn view<'a>(
                 iced::keyboard::Key::Named(
                     iced::keyboard::key::Named::Enter,
                 ) if key_press.modifiers.shift() => {
-                    (state.input_content.line_count() < max_lines)
+                    (state.composer.content().line_count() < max_lines)
                         .then_some(text_editor::Binding::Enter)
                 }
                 //
@@ -317,7 +337,8 @@ pub fn view<'a>(
                 iced::keyboard::Key::Named(
                     iced::keyboard::key::Named::ArrowUp,
                 ) => {
-                    let cursor_position = state.input_content.cursor().position;
+                    let cursor_position =
+                        state.composer.content().cursor().position;
 
                     if cursor_position.line == 0 {
                         Some(text_editor::Binding::Custom(Message::Up(
@@ -331,10 +352,15 @@ pub fn view<'a>(
                 iced::keyboard::Key::Named(
                     iced::keyboard::key::Named::ArrowDown,
                 ) => {
-                    let cursor_position = state.input_content.cursor().position;
+                    let cursor_position =
+                        state.composer.content().cursor().position;
 
                     if cursor_position.line
-                        == state.input_content.line_count().saturating_sub(1)
+                        == state
+                            .composer
+                            .content()
+                            .line_count()
+                            .saturating_sub(1)
                     {
                         Some(text_editor::Binding::Custom(Message::Down(
                             key_press.modifiers.shift(),
@@ -349,7 +375,16 @@ pub fn view<'a>(
                 ) => Some(text_editor::Binding::Custom(Message::Escape)),
                 _ => text_editor::Binding::from_key_press(key_press),
             }
-        });
+        })
+        .highlight_with::<spans::Parser>(
+            spans::Settings {
+                mentions: mentions_by_line.clone(),
+                casemapping: state.composer.casemapping(),
+            },
+            move |kind: Kind, theme: &Theme| {
+                spans::style(&kind, registry, config, theme)
+            },
+        );
 
     let text_input = decorate(text_input).update(
         move |_state: &mut State,
@@ -411,17 +446,17 @@ pub fn view<'a>(
                 Actions::Cut => context_button(
                     text("Cut"),
                     Some(shortcut::cut()),
-                    state.input_content.selection().map(|_| Message::Cut),
+                    state.composer.content().selection().map(|_| Message::Cut),
                 ),
                 Actions::Copy => context_button(
                     text("Copy"),
                     Some(shortcut::copy()),
-                    state.input_content.selection().map(|_| Message::Copy),
+                    state.composer.content().selection().map(|_| Message::Copy),
                 ),
                 Actions::CopyAll => context_button(
                     text("Copy All"),
                     None,
-                    if !state.input_content.text().is_empty() {
+                    if !state.composer.text().is_empty() {
                         Some(Message::CopyAll)
                     } else {
                         None
@@ -430,7 +465,7 @@ pub fn view<'a>(
                 Actions::SelectAll => context_button(
                     text("Select All"),
                     Some(shortcut::select_all()),
-                    if !state.input_content.text().is_empty() {
+                    if !state.composer.text().is_empty() {
                         Some(Message::SelectAll)
                     } else {
                         None
@@ -508,9 +543,20 @@ pub fn view<'a>(
             )
         });
 
-    let maybe_reply_bar = state.reply_preview.as_ref().map(|reply_preview| {
-        reply_bar(reply_preview, channel_users, registry, config, theme)
-    });
+    let mentions = if can_send_mentions && config.buffer.mentions.show_bar {
+        state.with_reply_mention(our_nick, mentions_by_line.iter().flatten())
+    } else {
+        vec![]
+    };
+
+    let maybe_draft_bar = draft_bar(
+        state.reply_preview.as_ref(),
+        mentions,
+        channel_users,
+        registry,
+        config,
+        theme,
+    );
 
     let joined = channel.is_none_or(|(_, channel_state)| {
         channel_state == client::ChannelState::Joined
@@ -543,11 +589,7 @@ pub fn view<'a>(
         .style(theme::container::buffer_text_input);
 
     let input_column = column![
-        if let Some(bar) = maybe_reply_bar {
-            bar
-        } else {
-            row![].into()
-        },
+        maybe_draft_bar.unwrap_or_else(|| row![].into()),
         styled_input
     ]
     .spacing(0);
@@ -556,11 +598,11 @@ pub fn view<'a>(
 
     if config.tooltips.show_for_autocomplete() {
         let overlay = || -> Element<'a, Message> {
-            let cursor = state.input_content.cursor();
+            let cursor = state.composer.content().cursor();
 
             column![
                 state.completion.view(
-                    state.input_content.text().as_str(),
+                    state.composer.text(),
                     cursor.position.index,
                     cursor.selection.is_some(),
                     server,
@@ -648,61 +690,172 @@ fn maybe_our_user<'a>(
     }
     .into_iter()
 }
-fn reply_bar<'a>(
-    reply_preview: &'a message::ReplyPreview,
+
+fn draft_bar<'a>(
+    reply_preview: Option<&'a message::ReplyPreview>,
+    mentions: Vec<Nick>,
     channel_users: Option<&'a ChannelUsers>,
     registry: &'a dyn metadata::Registry,
     config: &'a Config,
     theme: &'a Theme,
-) -> crate::widget::Element<'a, Message> {
+) -> Option<Element<'a, Message>> {
+    if reply_preview.is_none() && mentions.is_empty() {
+        return None;
+    }
+
     let font_size = config.font.size.map_or(theme::TEXT_SIZE, f32::from) * 0.85;
 
-    let reply_preview = reply_preview_content(
-        Some(reply_preview),
-        false,
-        false,
-        font_size,
-        channel_users,
-        registry,
-        config,
-        theme,
-    );
-
-    container(
+    let reply = reply_preview.map(|reply_preview| {
         row![
             crate::icon::reply().style(theme::text::primary),
             row![
                 text("Replying to ")
                     .style(theme::text::primary)
                     .size(font_size),
-                reply_preview
-            ]
-            .width(Length::Fill),
-            tooltip(
-                button(center(crate::icon::cancel()))
-                    .on_press(Message::ClearDraftReply)
-                    .width(20)
-                    .height(20)
-                    .style(|theme, status| {
-                        theme::button::secondary(theme, status, false)
-                    })
-                    .padding(5),
-                Some(format!(
-                    "Remove reply ({})",
-                    shortcut::KeyBind::from((
-                        Key::Named(key::Named::Escape),
-                        keyboard::Modifiers::default()
-                    ))
-                )),
-                widget::tooltip::Position::Top,
-                theme,
-            )
+                reply_preview_content(
+                    Some(reply_preview),
+                    false,
+                    false,
+                    font_size,
+                    channel_users,
+                    registry,
+                    config,
+                    theme,
+                ),
+            ],
         ]
         .spacing(6)
-        .align_y(Alignment::Center),
+        .align_y(Alignment::Center)
+    });
+
+    let mentions =
+        (!mentions.is_empty()).then(|| {
+            let label = reply.is_none().then(|| {
+                text("Highlighting")
+                    .style(theme::text::primary)
+                    .size(font_size)
+            });
+
+            row![
+                crate::icon::highlights()
+                    .width(theme::ICON_SIZE)
+                    .height(theme::ICON_SIZE)
+                    .style(theme::text::primary),
+            ]
+            .extend(label.map(Element::from))
+            .extend(mentions.into_iter().map(|nick| {
+                mention_chip(nick, font_size, registry, config, theme)
+            }))
+            .spacing(6)
+            .align_y(Alignment::Center)
+        });
+
+    let remove_reply = reply.is_some().then(|| {
+        tooltip(
+            button(center(crate::icon::cancel()))
+                .on_press(Message::ClearDraftReply)
+                .width(20)
+                .height(20)
+                .style(|theme, status| {
+                    theme::button::secondary(theme, status, false)
+                })
+                .padding(5),
+            Some(format!(
+                "Remove reply ({})",
+                shortcut::KeyBind::from((
+                    Key::Named(key::Named::Escape),
+                    keyboard::Modifiers::default()
+                ))
+            )),
+            widget::tooltip::Position::Top,
+            theme,
+        )
+    });
+
+    // the reply preview takes the free space and truncates first
+    let content = row![]
+        .extend(reply.map(|reply| container(reply).width(Length::Fill).into()))
+        .extend(mentions.map(Element::from))
+        .extend(
+            reply_preview
+                .is_none()
+                .then(|| Space::new().width(Length::Fill).into()),
+        )
+        .extend(remove_reply)
+        .spacing(6)
+        .height(20)
+        .align_y(Alignment::Center);
+
+    Some(container(content).padding([2, 8]).into())
+}
+
+/// resolves a nickname typed in the draft to the user it would mention
+fn typed_nick_lookup<'a>(
+    config: &'a Config,
+    users: UserLookup<'a>,
+    our_nick: Option<Nick>,
+    casemapping: CaseMap,
+) -> impl Fn(Nick) -> Option<Nick> + 'a {
+    move |nick: Nick| {
+        if our_nick.as_ref() == Some(&nick)
+            || config
+                .buffer
+                .nickname
+                .is_excluded_from_detection(&nick, casemapping)
+        {
+            return None;
+        }
+
+        users.get(nick).map(|user| user.nickname().clone())
+    }
+}
+
+/// how nicknames typed in `buffer`'s input resolve to users
+pub fn user_lookup<'a>(
+    buffer: &'a Upstream,
+    clients: &'a client::Map,
+) -> UserLookup<'a> {
+    match buffer {
+        Upstream::Channel(server, channel) => {
+            UserLookup::channel(clients.get_channel_users(server, channel))
+        }
+        Upstream::Query(_, query) => UserLookup::query(query),
+        Upstream::Server(_) => UserLookup::channel(None),
+    }
+}
+
+fn mention_chip<'a>(
+    nick: Nick,
+    font_size: f32,
+    registry: &'a dyn metadata::Registry,
+    config: &'a Config,
+    theme: &'a Theme,
+) -> Element<'a, Message> {
+    let color = spans::mention_color(&nick, registry, config, theme);
+
+    tooltip(
+        button(
+            container(
+                row![
+                    text(nick.to_string())
+                        .size(font_size)
+                        .line_height(1.0)
+                        .style(move |_| text::Style { color: Some(color) }),
+                    crate::icon::cancel().size(font_size * 0.8),
+                ]
+                .spacing(4)
+                .align_y(Alignment::Center),
+            )
+            .center_y(Length::Fill),
+        )
+        .on_press(Message::RemoveMention(nick))
+        .height(18)
+        .padding([0, 5])
+        .style(theme::button::outline),
+        Some("Remove highlight"),
+        widget::tooltip::Position::Top,
+        theme,
     )
-    .padding([2, 8])
-    .into()
 }
 
 fn join_banner<'a>(
@@ -761,8 +914,11 @@ fn notice_view<'a, 'b, Message: 'a>(
 #[derive(Debug, Clone)]
 pub struct State {
     input_id: widget::Id,
-    input_content: text_editor::Content,
-    parsed: Vec<Result<input::Parsed, input::Error>>,
+    composer: Composer,
+    /// one per line of the composer's text
+    parsed: Vec<ParsedLine>,
+    /// composer revision `parsed` was parsed from
+    parsed_revision: Option<u64>,
     notice: Option<Notice>,
     completion: Completion,
     selected_history: Option<usize>,
@@ -776,12 +932,20 @@ pub struct State {
     reply_preview: Option<message::ReplyPreview>,
 }
 
+#[derive(Debug, Clone)]
+struct ParsedLine {
+    result: Result<input::Parsed, input::Error>,
+    /// see [`input::message_start`]
+    message_start: Option<usize>,
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
             input_id: widget::Id::unique(),
-            input_content: text_editor::Content::new(),
+            composer: Composer::default(),
             parsed: Vec::new(),
+            parsed_revision: None,
             notice: None,
             completion: Completion::default(),
             selected_history: None,
@@ -805,22 +969,19 @@ impl State {
         storage: &storage::Manager,
         config: &Config,
     ) -> Self {
-        let mut input_content = if cache.draft_message.is_empty() {
-            text_editor::Content::new()
-        } else {
-            text_editor::Content::with_text(cache.draft_message)
-        };
-
-        input_content.perform(text_editor::Action::Move(
-            text_editor::Motion::DocumentEnd,
-        ));
+        let casemapping =
+            clients.get_server_casemapping_or_default(buffer.as_server());
 
         let mut state = Self {
-            input_content,
+            composer: match cache.draft {
+                Some(draft) => Composer::new(draft, casemapping),
+                None => Composer::new(&input::Draft::default(), casemapping),
+            },
             draft_reply: cache.draft_reply.cloned(),
             ..Self::default()
         };
 
+        state.reparse_if_changed(buffer, clients, config);
         state.process_completion_and_notice(buffer, clients, storage, config);
 
         state
@@ -835,6 +996,40 @@ impl State {
     }
 
     pub fn update(
+        &mut self,
+        message: Message,
+        in_focus_mode: bool,
+        buffer: &buffer::Upstream,
+        clients: &mut client::Map,
+        buffers_context: &dyn BuffersContext,
+        focused_window: &Option<iced::window::Id>,
+        models: &model::Manager,
+        storage: &mut storage::Manager,
+        config: &Config,
+    ) -> (Task<Message>, Option<Event>) {
+        self.composer.set_casemapping(
+            clients.get_server_casemapping_or_default(buffer.as_server()),
+        );
+
+        let result = self.handle_message(
+            message,
+            in_focus_mode,
+            buffer,
+            clients,
+            buffers_context,
+            focused_window,
+            models,
+            storage,
+            config,
+        );
+
+        // completions, cuts, replies, etc. change the text outside of edits
+        self.reparse_if_changed(buffer, clients, config);
+
+        result
+    }
+
+    fn handle_message(
         &mut self,
         message: Message,
         in_focus_mode: bool,
@@ -883,6 +1078,7 @@ impl State {
                         }
                         Ok(parsed) => self.send_input_line(
                             parsed,
+                            &[],
                             &buffer,
                             clients,
                             buffers_context,
@@ -987,6 +1183,7 @@ impl State {
                 ) {
                     self.send_input_line(
                         parsed,
+                        &[],
                         buffer,
                         clients,
                         buffers_context,
@@ -999,7 +1196,7 @@ impl State {
                 }
             }
             Message::Send => {
-                let cursor = self.input_content.cursor();
+                let cursor = self.composer.content().cursor();
 
                 // Reset notice
                 self.notice = None;
@@ -1011,7 +1208,7 @@ impl State {
                         && self
                             .completion
                             .view(
-                                self.input_content.text().as_str(),
+                                self.composer.text(),
                                 cursor.position.index,
                                 cursor.selection.is_some(),
                                 buffer.as_server(),
@@ -1024,7 +1221,8 @@ impl State {
                 if visible_completion
                     && let Some(entry) = self.completion.select(config)
                     && let Some(line) = self
-                        .input_content
+                        .composer
+                        .content()
                         .line(cursor.position.line)
                         .map(|line| line.text)
                 {
@@ -1037,19 +1235,27 @@ impl State {
                         config,
                     );
 
-                    self.on_completion(buffer, storage, actions, true)
+                    let result =
+                        self.on_completion(buffer, storage, actions, false);
+
+                    self.track_mention(&entry, buffer, clients);
+                    self.record_draft(buffer, storage);
+
+                    result
                 // IRCv3 draft/multiline forbids messages consisting
                 // entirely of blank lines, so we will take that as an
                 // IRC norm and require the same
-                } else if !self.input_content.text().trim().is_empty() {
+                } else if !self.composer.text().trim().is_empty() {
                     // If there is an error in the input then display the error
                     // for the current line (if it has an error) or the first
                     // line with an error, then ignore send.
 
                     self.parse_lines(buffer, clients, config);
 
-                    if let Some(Err(error)) =
-                        self.parsed.get(cursor.position.line)
+                    if let Some(Err(error)) = self
+                        .parsed
+                        .get(cursor.position.line)
+                        .map(|line| &line.result)
                     {
                         self.notice = Some(Notice::Error(error.to_string()));
 
@@ -1057,9 +1263,10 @@ impl State {
                     } else if let Some((position, line, error)) =
                         self.parsed.iter().enumerate().find_map(
                             |(position, parsed)| {
-                                if let Err(error) = parsed
+                                if let Err(error) = &parsed.result
                                     && let Some(line) = self
-                                        .input_content
+                                        .composer
+                                        .content()
                                         .line(position)
                                         .map(|line| line.text)
                                 {
@@ -1103,16 +1310,33 @@ impl State {
 
                     storage.record_input_history(
                         buffer,
-                        self.input_content.text().clone(),
+                        self.composer.text().to_owned(),
                     );
-                    self.input_content = text_editor::Content::new();
+                    let mut line_mentions = self
+                        .mentions_by_line(
+                            user_lookup(buffer, clients),
+                            clients.nickname(buffer.as_server()),
+                            clients.get_server_can_send_mentions(
+                                buffer.as_server(),
+                            ),
+                            config,
+                        )
+                        .into_iter();
+                    self.composer.clear();
                     self.reset_typing();
 
                     let lines = self
                         .parsed
                         .drain(..)
-                        .filter_map(Result::ok)
-                        .filter(|parsed| parsed.code_fence().is_none())
+                        .filter_map(|line| {
+                            let mentions =
+                                line_mentions.next().unwrap_or_default();
+
+                            line.result
+                                .ok()
+                                .map(|parsed| OutgoingLine { parsed, mentions })
+                        })
+                        .filter(|line| line.parsed.code_fence().is_none())
                         .collect();
 
                     self.send_input_lines(
@@ -1129,11 +1353,12 @@ impl State {
                 }
             }
             Message::Tab(reverse) => {
-                let cursor_position = self.input_content.cursor().position;
+                let cursor_position = self.composer.content().cursor().position;
 
                 if let Some(entry) = self.completion.tab(reverse, config)
                     && let Some(line) = self
-                        .input_content
+                        .composer
+                        .content()
                         .line(cursor_position.line)
                         .map(|line| line.text)
                 {
@@ -1147,7 +1372,10 @@ impl State {
                     );
 
                     let result =
-                        self.on_completion(buffer, storage, actions, true);
+                        self.on_completion(buffer, storage, actions, false);
+
+                    self.track_mention(&entry, buffer, clients);
+                    self.record_draft(buffer, storage);
 
                     // If there is only one tab candidate process the completion immediately.
                     if self
@@ -1165,9 +1393,9 @@ impl State {
                 }
             }
             Message::SelectCompletion(index) => {
-                let input = self.input_content.text();
+                let input = self.composer.text().to_owned();
                 let cursor_position =
-                    self.input_content.cursor().position.index;
+                    self.composer.content().cursor().position.index;
 
                 if let Some(entry) = self.completion.select_at(index, config) {
                     let chantypes = clients
@@ -1180,7 +1408,10 @@ impl State {
                     );
 
                     let result =
-                        self.on_completion(buffer, storage, actions, true);
+                        self.on_completion(buffer, storage, actions, false);
+
+                    self.track_mention(&entry, buffer, clients);
+                    self.record_draft(buffer, storage);
                     self.process_completion_and_notice(
                         buffer, clients, storage, config,
                     );
@@ -1194,7 +1425,7 @@ impl State {
                 // selection bounds and not navigate history/picker (which do
                 // not utilize shift)
                 if shift {
-                    self.input_content.perform(text_editor::Action::Select(
+                    self.composer.perform(text_editor::Action::Select(
                         text_editor::Motion::DocumentStart,
                     ));
 
@@ -1212,11 +1443,9 @@ impl State {
                 if !cache.history.is_empty() {
                     if let Some(index) = self.selected_history.as_mut() {
                         if *index == cache.history.len().saturating_sub(1) {
-                            self.input_content.perform(
-                                text_editor::Action::Move(
-                                    text_editor::Motion::DocumentStart,
-                                ),
-                            );
+                            self.composer.perform(text_editor::Action::Move(
+                                text_editor::Motion::DocumentStart,
+                            ));
 
                             return (Task::none(), None);
                         }
@@ -1226,17 +1455,20 @@ impl State {
                         self.selected_history = Some(0);
                     }
 
-                    let new_input = cache
-                        .history
-                        .get(self.selected_history.unwrap())
-                        .unwrap()
-                        .clone();
+                    let new_input = input::Draft::new(
+                        cache
+                            .history
+                            .get(self.selected_history.unwrap())
+                            .unwrap()
+                            .clone(),
+                        vec![],
+                    );
 
                     self.on_history_navigation(
                         buffer, clients, storage, config, &new_input, false,
                     )
                 } else {
-                    self.input_content.perform(text_editor::Action::Move(
+                    self.composer.perform(text_editor::Action::Move(
                         text_editor::Motion::DocumentStart,
                     ));
 
@@ -1248,7 +1480,7 @@ impl State {
                 // selection bounds and not navigate history/picker (which do
                 // not utilize shift)
                 if shift {
-                    self.input_content.perform(text_editor::Action::Select(
+                    self.composer.perform(text_editor::Action::Select(
                         text_editor::Motion::DocumentEnd,
                     ));
 
@@ -1266,17 +1498,20 @@ impl State {
                 if let Some(index) = self.selected_history.as_mut() {
                     let new_input = if *index == 0 {
                         self.selected_history = None;
-                        cache.draft_message.to_string()
+                        cache.draft.cloned().unwrap_or_default()
                     } else {
                         *index -= 1;
-                        cache.history.get(*index).unwrap().clone()
+                        input::Draft::new(
+                            cache.history.get(*index).unwrap().clone(),
+                            vec![],
+                        )
                     };
 
                     self.on_history_navigation(
                         buffer, clients, storage, config, &new_input, false,
                     )
                 } else {
-                    self.input_content.perform(text_editor::Action::Move(
+                    self.composer.perform(text_editor::Action::Move(
                         text_editor::Motion::DocumentEnd,
                     ));
 
@@ -1292,7 +1527,7 @@ impl State {
                 clients.send_from_buffer(
                     &buffer,
                     command,
-                    None,
+                    message::ClientTags::default(),
                     Some(storage.get_reroute_rules()),
                     TokenPriority::User,
                 );
@@ -1324,8 +1559,8 @@ impl State {
                 );
 
                 let current = TextInfo {
-                    bytes: self.input_content.text().len(),
-                    lines: self.input_content.line_count(),
+                    bytes: self.composer.text().len(),
+                    lines: self.composer.content().line_count(),
                 };
 
                 let limit = (config.buffer.text_input.upload_long_paste
@@ -1360,36 +1595,38 @@ impl State {
                 Self::close_context_menu(vec![task])
             }
             Message::Cut => {
-                let task =
-                    if let Some(selection) = self.input_content.selection() {
-                        self.input_content.perform(text_editor::Action::Edit(
-                            text_editor::Edit::Delete,
-                        ));
+                let task = if let Some(selection) =
+                    self.composer.content().selection()
+                {
+                    self.composer.perform(text_editor::Action::Edit(
+                        text_editor::Edit::Delete,
+                    ));
 
-                        clipboard::write(selection.to_string()).discard()
-                    } else {
-                        Task::none()
-                    };
-
-                Self::close_context_menu(vec![task])
-            }
-            Message::Copy => {
-                let task = if let Some(input) = self.input_content.selection() {
-                    clipboard::write(input.to_string()).discard()
+                    clipboard::write(selection.to_string()).discard()
                 } else {
                     Task::none()
                 };
 
                 Self::close_context_menu(vec![task])
             }
+            Message::Copy => {
+                let task =
+                    if let Some(input) = self.composer.content().selection() {
+                        clipboard::write(input.to_string()).discard()
+                    } else {
+                        Task::none()
+                    };
+
+                Self::close_context_menu(vec![task])
+            }
             Message::CopyAll => {
-                let input = self.input_content.text();
+                let input = self.composer.text();
                 let task = clipboard::write(input.to_string()).discard();
 
                 Self::close_context_menu(vec![task])
             }
             Message::SelectAll => {
-                self.input_content.perform(text_editor::Action::SelectAll);
+                self.composer.perform(text_editor::Action::SelectAll);
 
                 Self::close_context_menu(vec![])
             }
@@ -1424,11 +1661,7 @@ impl State {
                     for &id in &upload_ids {
                         self.insert_upload_ghost(id);
                     }
-                    storage.record_draft(RawInput {
-                        buffer: buffer.clone(),
-                        text: self.input_content.text(),
-                        reply: self.draft_reply.clone(),
-                    });
+                    self.record_draft(buffer, storage);
                 }
 
                 let (handles, registrations): (Vec<_>, Vec<_>) = file_paths
@@ -1498,21 +1731,19 @@ impl State {
                 if should_insert_nick && let Some(old_reply) = &self.draft_reply
                 {
                     let old_prefix_str = format!("{}{suffix}", old_reply.nick);
-                    let current_text = self.input_content.text();
+                    let current_text = self.composer.text();
                     if current_text.starts_with(&old_prefix_str) {
                         let stripped =
                             current_text[old_prefix_str.len()..].to_string();
                         let delta = -(old_prefix_str.chars().count() as i64);
                         let cursor = adjust_cursor(
-                            &self.input_content,
+                            self.composer.content(),
                             &stripped,
                             0,
                             0,
                             delta,
                         );
-                        self.input_content =
-                            text_editor::Content::with_text(&stripped);
-                        self.input_content.move_to(cursor);
+                        self.composer.set_text(&stripped, cursor);
                     }
                 }
 
@@ -1522,27 +1753,36 @@ impl State {
                     nick: to_nick.to_string(),
                 });
 
+                // a new reply mentions its author, even if removed before
+                if self.composer.restore_mention(&Nick::from_str(
+                    to_nick.as_str(),
+                    self.composer.casemapping(),
+                )) {
+                    self.record_draft(buffer, storage);
+                }
+
                 if should_insert_nick {
                     let prefix_str = format!("{to_nick}{suffix}");
-                    let current_text = self.input_content.text();
+                    let current_text = self.composer.text();
                     if !current_text.starts_with(&prefix_str) {
                         let replaced = format!("{prefix_str}{current_text}");
                         let delta = prefix_str.chars().count() as i64;
                         let cursor = adjust_cursor(
-                            &self.input_content,
+                            self.composer.content(),
                             &replaced,
                             0,
                             0,
                             delta,
                         );
-                        self.input_content =
-                            text_editor::Content::with_text(&replaced);
-                        self.input_content.move_to(cursor);
-                        storage.record_draft(RawInput {
-                            buffer: buffer.clone(),
-                            text: self.input_content.text(),
-                            reply: self.draft_reply.clone(),
-                        });
+                        self.composer.set_text(&replaced, cursor);
+
+                        // the inserted nick is the reply's mention
+                        self.composer.insert_mention(Nick::from_str(
+                            to_nick.as_str(),
+                            self.composer.casemapping(),
+                        ));
+
+                        self.record_draft(buffer, storage);
                     }
                 }
 
@@ -1563,6 +1803,12 @@ impl State {
 
                 (self.focus(), None)
             }
+            Message::RemoveMention(nick) => {
+                self.composer.remove_mention(&nick);
+                self.record_draft(buffer, storage);
+
+                (self.focus(), None)
+            }
             Message::JoinChannel => {
                 if let Upstream::Channel(server, channel) = buffer {
                     clients.join(server, slice::from_ref(channel));
@@ -1579,22 +1825,22 @@ impl State {
 
                 let ghost = upload_ghost(id);
 
-                replace_ghost_with_url(&mut self.input_content, ghost, url);
-                storage.record_draft(RawInput {
-                    buffer: buffer.clone(),
-                    text: self.input_content.text(),
-                    reply: self.draft_reply.clone(),
+                self.composer.modify(|content| {
+                    replace_ghost_with_url(content, ghost, url);
                 });
+                self.record_draft(buffer, storage);
 
                 (Task::none(), None)
             }
             Message::Kill(kill, save_to_clipboard) => {
-                let task = text_editor_key_bindings::perform_kill(
-                    &mut self.input_content,
-                    kill,
-                    save_to_clipboard,
-                    config.buffer.text_input.kill_to_clipboard,
-                );
+                let task = self.composer.modify(|content| {
+                    text_editor_key_bindings::perform_kill(
+                        content,
+                        kill,
+                        save_to_clipboard,
+                        config.buffer.text_input.kill_to_clipboard,
+                    )
+                });
 
                 (task, None)
             }
@@ -1605,7 +1851,7 @@ impl State {
                     return (Task::none(), Some(Event::ExitFocus));
                 }
 
-                self.input_content.perform(action.clone());
+                self.composer.perform(action.clone());
 
                 match &action {
                     text_editor::Action::Edit(_) => {
@@ -1613,13 +1859,14 @@ impl State {
                             buffer, clients, config,
                         );
 
-                        let cursor = self.input_content.cursor();
+                        let cursor = self.composer.content().cursor();
 
                         self.notice = None;
                         self.selected_history = None;
 
                         if let Some(line) = self
-                            .input_content
+                            .composer
+                            .content()
                             .line(cursor.position.line)
                             .map(|line| line.text)
                         {
@@ -1674,19 +1921,13 @@ impl State {
                             self.set_notice(cursor.position.line);
 
                             if let Some(actions) = actions {
-                                for action in actions.into_iter() {
-                                    self.input_content.perform(action);
-                                }
+                                self.composer.perform_all(actions);
                             }
                         }
 
                         self.maybe_send_typing_status(buffer, clients);
 
-                        storage.record_draft(RawInput {
-                            buffer: buffer.clone(),
-                            text: self.input_content.text(),
-                            reply: self.draft_reply.clone(),
-                        });
+                        self.record_draft(buffer, storage);
 
                         (Task::none(), None)
                     }
@@ -1711,12 +1952,25 @@ impl State {
 
     // TODO: Create a parse_line variant that updates only a single line's
     // parsed update (and any following lines whose parsed value might change)
+    fn reparse_if_changed(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) {
+        if self.parsed_revision != Some(self.composer.revision()) {
+            self.parse_lines(buffer, clients, config);
+        }
+    }
+
     fn parse_lines(
         &mut self,
         buffer: &buffer::Upstream,
-        clients: &mut client::Map,
+        clients: &client::Map,
         config: &Config,
     ) {
+        self.parsed_revision = Some(self.composer.revision());
+
         let nickname = clients.nickname(buffer.as_server());
         let in_channel = buffer.as_channel().map(|target| {
             clients
@@ -1733,7 +1987,7 @@ impl State {
         let filehost = clients.get_filehost(buffer.as_server());
         let relay_bytes = clients.get_relay_bytes(buffer.as_server());
 
-        if self.input_content.text().is_empty() {
+        if self.composer.text().is_empty() {
             self.parsed = Vec::new();
             return;
         }
@@ -1744,17 +1998,18 @@ impl State {
             &config.buffer.text_input.auto_format
         };
 
-        let text = self.input_content.text();
+        let text = self.composer.text();
+        let casemapping = self.composer.casemapping();
 
-        self.parsed = input_lines(&text)
-            .scan(None, |open_code_fence: &mut Option<CodeFence>, line| {
-                let line = if line.is_empty()
+        self.parsed = input_lines(text)
+            .scan(None, |open_code_fence: &mut Option<CodeFence>, text| {
+                let line = if text.is_empty()
                     && !capabilities.contains_multiline_limits()
                 {
                     // Send a space to emulate an empty line
                     Cow::Owned(String::from(' '))
                 } else {
-                    Cow::Borrowed(line)
+                    Cow::Borrowed(text)
                 };
 
                 let parsed = input::parse(
@@ -1773,6 +2028,14 @@ impl State {
                     config,
                 );
 
+                let message_start = input::message_start(
+                    text,
+                    &parsed,
+                    open_code_fence.as_ref(),
+                    casemapping,
+                    config,
+                );
+
                 if open_code_fence.is_some() {
                     if parsed
                         .as_ref()
@@ -1788,7 +2051,10 @@ impl State {
                     *open_code_fence = Some(code_fence.clone());
                 }
 
-                Some(parsed)
+                Some(ParsedLine {
+                    message_start,
+                    result: parsed,
+                })
             })
             .collect();
     }
@@ -1796,16 +2062,17 @@ impl State {
     fn insert_upload_ghost(&mut self, id: u32) {
         // TODO (casper): Can we do better here? What does other programs do?
         let ghost = upload_ghost(id);
-        let content = self.input_content.text();
+        let content = self.composer.text();
+        let cursor = self.composer.content().cursor();
         let cursor_char = line_index_to_char(
-            &self.input_content,
-            self.input_content.cursor().position.line,
-            self.input_content.cursor().position.index,
+            self.composer.content(),
+            cursor.position.line,
+            cursor.position.index,
         );
 
         // if the ghost would be inserted directly adjacent to a word,
         // pad it with a space so it doesn't run into surrounding text.
-        let prefix = if self.input_content.cursor().selection.is_none()
+        let prefix = if cursor.selection.is_none()
             && cursor_char > 0
             && content
                 .chars()
@@ -1817,7 +2084,7 @@ impl State {
             ""
         };
 
-        let suffix = if self.input_content.cursor().selection.is_none()
+        let suffix = if cursor.selection.is_none()
             && let Some(ch) = content.chars().nth(cursor_char)
             && !ch.is_whitespace()
         {
@@ -1828,10 +2095,10 @@ impl State {
 
         let insert = format!("{prefix}{ghost}{suffix}");
 
-        self.input_content.perform(text_editor::Action::Edit(
+        self.composer.perform(text_editor::Action::Edit(
             text_editor::Edit::Paste(std::sync::Arc::new(insert)),
         ));
-        reset_undo_history(&mut self.input_content);
+        self.composer.modify(reset_undo_history);
     }
 
     fn schedule_anim_tick() -> Task<Message> {
@@ -1856,7 +2123,7 @@ impl State {
 
     fn send_input_lines(
         &mut self,
-        mut lines: VecDeque<input::Parsed>,
+        mut lines: VecDeque<OutgoingLine>,
         buffer: &Upstream,
         clients: &mut client::Map,
         buffers_context: &dyn BuffersContext,
@@ -1888,7 +2155,7 @@ impl State {
                 .take(max_lines)
                 .position(|line| {
                     if let Some((text, batch_kind)) =
-                        line.multiline_content(casemapping)
+                        line.parsed.multiline_content(casemapping)
                     {
                         if let Some(multiline_batch_kind) = multiline_batch_kind
                         {
@@ -1948,7 +2215,8 @@ impl State {
             )
         } else if let Some(line) = lines.pop_front() {
             self.send_input_line(
-                line,
+                line.parsed,
+                &line.mentions,
                 buffer,
                 clients,
                 buffers_context,
@@ -1981,7 +2249,7 @@ impl State {
 
     fn send_input_line_batch(
         &mut self,
-        lines: VecDeque<input::Parsed>,
+        lines: VecDeque<OutgoingLine>,
         buffer: &Upstream,
         clients: &mut client::Map,
         buffers_context: &dyn BuffersContext,
@@ -1989,9 +2257,20 @@ impl State {
         storage: &mut storage::Manager,
         config: &Config,
     ) -> (Task<Message>, Option<Event>) {
+        // messages in the batch inherit the opening BATCH's mentions
+        let mentions =
+            if clients.get_server_can_send_mentions(buffer.as_server()) {
+                self.with_reply_mention(
+                    clients.nickname(buffer.as_server()),
+                    lines.iter().flat_map(|line| &line.mentions),
+                )
+            } else {
+                vec![]
+            };
+
         let inputs = lines
             .into_iter()
-            .filter_map(|parsed| match parsed {
+            .filter_map(|line| match line.parsed {
                 input::Parsed::Internal(_) | input::Parsed::CodeFence(_) => {
                     None
                 }
@@ -2004,15 +2283,18 @@ impl State {
             .filter_map(|input| data::Input::into_command(input, buffer))
             .collect::<Vec<_>>();
 
-        let reply_id = self
-            .draft_reply
-            .as_ref()
-            .map(|input::DraftReply { id, .. }| id);
+        let tags = message::ClientTags {
+            reply_to: self
+                .draft_reply
+                .as_ref()
+                .map(|input::DraftReply { id, .. }| id),
+            mentions: &mentions,
+        };
 
         let storage_update = clients.send_multiline_batch_from_buffer(
             buffer,
             commands,
-            reply_id,
+            tags,
             storage.get_reroute_rules(),
             TokenPriority::User,
         );
@@ -2042,6 +2324,7 @@ impl State {
     fn send_input_line(
         &mut self,
         parsed: input::Parsed,
+        mentions: &[Nick],
         buffer: &buffer::Upstream,
         clients: &mut client::Map,
         buffers_context: &dyn BuffersContext,
@@ -2172,7 +2455,7 @@ impl State {
                             clients.send_from_buffer(
                                 buffer,
                                 part_command,
-                                None,
+                                message::ClientTags::default(),
                                 None,
                                 TokenPriority::User,
                             );
@@ -2316,11 +2599,7 @@ impl State {
                         let id = self.next_upload_id;
                         if buffer.target().is_some() {
                             self.insert_upload_ghost(id);
-                            storage.record_draft(RawInput {
-                                buffer: buffer.clone(),
-                                text: self.input_content.text(),
-                                reply: self.draft_reply.clone(),
-                            });
+                            self.record_draft(buffer, storage);
                         }
                         let anim = was_idle
                             .then(Self::schedule_anim_tick)
@@ -2408,12 +2687,26 @@ impl State {
 
         let storage_updates = if let Some(command) = input.into_command(buffer)
         {
+            let mentions =
+                if clients.get_server_can_send_mentions(buffer.as_server()) {
+                    self.with_reply_mention(
+                        clients.nickname(buffer.as_server()),
+                        mentions,
+                    )
+                } else {
+                    vec![]
+                };
+
             clients.send_from_buffer(
                 buffer,
                 command,
-                self.draft_reply
-                    .as_ref()
-                    .map(|input::DraftReply { id, .. }| id),
+                message::ClientTags {
+                    reply_to: self
+                        .draft_reply
+                        .as_ref()
+                        .map(|input::DraftReply { id, .. }| id),
+                    mentions: &mentions,
+                },
                 Some(storage.get_reroute_rules()),
                 TokenPriority::User,
             )
@@ -2450,10 +2743,11 @@ impl State {
         storage: &storage::Manager,
         config: &Config,
     ) {
-        let cursor = self.input_content.cursor();
+        let cursor = self.composer.content().cursor();
 
         if let Some(line) = self
-            .input_content
+            .composer
+            .content()
             .line(cursor.position.line)
             .map(|line| line.text)
         {
@@ -2506,16 +2800,10 @@ impl State {
         actions: Vec<text_editor::Action>,
         record_draft: bool,
     ) -> (Task<Message>, Option<Event>) {
-        for action in actions.into_iter() {
-            self.input_content.perform(action);
-        }
+        self.composer.perform_all(actions);
 
         if record_draft {
-            storage.record_draft(RawInput {
-                buffer: buffer.clone(),
-                text: self.input_content.text(),
-                reply: self.draft_reply.clone(),
-            });
+            self.record_draft(buffer, storage);
         }
 
         (Task::none(), None)
@@ -2527,23 +2815,15 @@ impl State {
         clients: &mut client::Map,
         storage: &mut storage::Manager,
         config: &Config,
-        text: &str,
+        draft: &input::Draft,
         record_draft: bool,
     ) -> (Task<Message>, Option<Event>) {
-        if record_draft {
-            storage.record_draft(RawInput {
-                buffer: buffer.clone(),
-                text: text.to_string(),
-                reply: self.draft_reply.clone(),
-            });
-        }
-
         // update the input content
-        self.input_content = text_editor::Content::with_text(text);
-        // move the cursor to the end of the input
-        self.input_content.perform(text_editor::Action::Move(
-            text_editor::Motion::DocumentEnd,
-        ));
+        self.composer.load(draft);
+
+        if record_draft {
+            self.record_draft(buffer, storage);
+        }
 
         self.parse_lines_and_maybe_send_typing_status(buffer, clients, config);
 
@@ -2575,13 +2855,21 @@ impl State {
         &mut self,
         nick: Nick,
         buffer: buffer::Upstream,
+        clients: &client::Map,
         storage: &mut storage::Manager,
-        autocomplete: &Autocomplete,
+        config: &Config,
     ) {
-        let cursor_position = self.input_content.cursor().position;
+        let autocomplete = &config.buffer.text_input.autocomplete;
+
+        self.composer.set_casemapping(
+            clients.get_server_casemapping_or_default(buffer.as_server()),
+        );
+
+        let cursor_position = self.composer.content().cursor().position;
 
         let insert_text = if let Some(line) = self
-            .input_content
+            .composer
+            .content()
             .line(cursor_position.line)
             .map(|line| line.text)
         {
@@ -2626,19 +2914,114 @@ impl State {
             format!("{nick}")
         };
 
-        self.input_content.perform(text_editor::Action::Edit(
+        self.composer.perform(text_editor::Action::Edit(
             text_editor::Edit::Paste(std::sync::Arc::new(insert_text)),
         ));
 
-        storage.record_draft(RawInput {
-            buffer,
-            text: self.input_content.text(),
-            reply: self.draft_reply.clone(),
-        });
+        // a nick picked from the user list is meant as a mention
+        self.composer.insert_mention(nick);
+
+        self.reparse_if_changed(&buffer, clients, config);
+        self.record_draft(&buffer, storage);
     }
 
     pub fn close_picker(&mut self) -> bool {
         self.completion.close_picker()
+    }
+
+    fn record_draft(
+        &self,
+        buffer: &buffer::Upstream,
+        storage: &mut storage::Manager,
+    ) {
+        storage.record_draft(RawInput {
+            buffer: buffer.clone(),
+            draft: self.composer.draft().clone(),
+            reply: self.draft_reply.clone(),
+        });
+    }
+
+    fn track_mention(
+        &mut self,
+        entry: &completion::Entry,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+    ) {
+        // `append_suffix` is false when cycling back to the original prompt
+        let completion::Entry::Word {
+            next,
+            append_suffix: true,
+        } = entry
+        else {
+            return;
+        };
+
+        let nick = Nick::from_str(next, self.composer.casemapping());
+
+        if user_lookup(buffer, clients).get(nick.clone()).is_none() {
+            return;
+        }
+
+        self.composer.insert_mention(nick);
+    }
+
+    /// nicknames each line of the draft mentions, in `users`
+    ///
+    /// without server support for mentions, receivers find them by searching
+    /// the text for their nickname, so any nickname typed in any case counts
+    fn mentions_by_line(
+        &self,
+        users: UserLookup<'_>,
+        our_nick: Option<&Nick>,
+        can_send_mentions: bool,
+        config: &Config,
+    ) -> Vec<Vec<Nick>> {
+        let message_starts = self
+            .parsed
+            .iter()
+            .map(|line| line.message_start)
+            .collect::<Vec<_>>();
+
+        let lookup = typed_nick_lookup(
+            config,
+            users,
+            our_nick.cloned(),
+            self.composer.casemapping(),
+        );
+
+        let implicit = (!can_send_mentions
+            || config.buffer.mentions.mode == mentions::Mode::Implicit)
+            .then_some(composer::Implicit {
+                lookup: &lookup,
+                case_insensitive: !can_send_mentions,
+            });
+
+        self.composer.mentions_by_line(&message_starts, implicit)
+    }
+
+    /// `mentions` along with the nickname being replied to
+    fn with_reply_mention<'a>(
+        &self,
+        our_nick: Option<&Nick>,
+        mentions: impl IntoIterator<Item = &'a Nick>,
+    ) -> Vec<Nick> {
+        self.reply_mention(our_nick)
+            .into_iter()
+            .chain(mentions.into_iter().cloned())
+            .unique()
+            .collect()
+    }
+
+    fn reply_mention(&self, our_nick: Option<&Nick>) -> Option<Nick> {
+        self.draft_reply
+            .as_ref()
+            .map(|reply| {
+                Nick::from_str(&reply.nick, self.composer.casemapping())
+            })
+            .filter(|nick| {
+                Some(nick) != our_nick
+                    && !self.composer.draft().is_removed(nick)
+            })
     }
 
     pub fn clear_draft_reply(
@@ -2658,30 +3041,24 @@ impl State {
                     &config.buffer.text_input.autocomplete.completion_suffixes
                         [0];
                 let prefix_str = format!("{}{suffix}", draft_reply.nick);
-                let current_text = self.input_content.text();
+                let current_text = self.composer.text();
                 if current_text.starts_with(&prefix_str) {
                     let stripped = current_text[prefix_str.len()..].to_string();
                     let delta = -(prefix_str.chars().count() as i64);
                     let cursor = adjust_cursor(
-                        &self.input_content,
+                        self.composer.content(),
                         &stripped,
                         0,
                         0,
                         delta,
                     );
-                    self.input_content =
-                        text_editor::Content::with_text(&stripped);
-                    self.input_content.move_to(cursor);
+                    self.composer.set_text(&stripped, cursor);
                 }
             }
 
             self.draft_reply = None;
 
-            storage.record_draft(RawInput {
-                buffer: buffer.clone(),
-                text: self.input_content.text(),
-                reply: None,
-            });
+            self.record_draft(buffer, storage);
 
             true
         } else {
@@ -2752,9 +3129,10 @@ impl State {
     }
 
     fn current_line_text(&self) -> String {
-        let cursor_position = self.input_content.cursor().position;
+        let cursor_position = self.composer.content().cursor().position;
 
-        self.input_content
+        self.composer
+            .content()
             .line(cursor_position.line)
             .map(|line| line.text.to_string())
             .unwrap_or_default()
@@ -2780,7 +3158,7 @@ impl State {
                 target: target.to_string(),
                 value: status,
             },
-            None,
+            message::ClientTags::default(),
             None,
             TokenPriority::Low,
         );
@@ -2800,19 +3178,19 @@ impl State {
         buffer: &buffer::Upstream,
         clients: &client::Map,
     ) -> bool {
-        let cursor_position = self.input_content.cursor().position;
+        let cursor_position = self.composer.content().cursor().position;
         let casemapping =
             clients.get_server_casemapping_or_default(buffer.as_server());
 
         self.parsed
             .get(cursor_position.line)
-            .and_then(|parsed| parsed.as_ref().ok())
+            .and_then(|line| line.result.as_ref().ok())
             .and_then(|parsed| parsed.multiline_batch_kind(casemapping))
             .is_some_and(|kind| kind == MultilineBatchKind::PRIVMSG)
     }
 
     fn set_notice(&mut self, line: usize) {
-        match self.parsed.get(line) {
+        match self.parsed.get(line).map(|line| &line.result) {
             Some(Err(error)) if show_while_typing(error) => {
                 self.notice = Some(Notice::Error(error.to_string()));
             }

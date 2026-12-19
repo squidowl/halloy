@@ -13,6 +13,7 @@ use serde::{Deserialize, Deserializer};
 
 pub use self::channel::{Channel, ChannelNameCasing};
 pub use self::hide_consecutive::{HideConsecutive, HideConsecutiveEnabled};
+pub use self::mentions::Mentions;
 pub use self::nickname::Offline;
 pub use self::redaction::Redaction;
 pub use self::typing::{Style, Typing};
@@ -32,6 +33,7 @@ use crate::{Server, isupport};
 
 pub mod channel;
 pub mod hide_consecutive;
+pub mod mentions;
 pub mod nickname;
 pub mod redaction;
 pub mod text_input;
@@ -61,6 +63,7 @@ pub struct Buffer {
     pub redaction: Redaction,
     pub close: Close,
     pub reply: Reply,
+    pub mentions: Mentions,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -107,7 +110,7 @@ impl Default for Reply {
             enabled: true,
             show_icon: false,
             icon_size: 10.0,
-            insert_nick: true,
+            insert_nick: false,
             hide_redundant_nicks: true,
             highlight_hovered_message: true,
             tooltip: ReplyTooltip::default(),

@@ -2084,13 +2084,18 @@ enum Words {
 }
 
 impl Words {
-    fn set_selecting(&mut self, prompt: String, filtered: Vec<String>) {
+    fn set_selecting(
+        &mut self,
+        prompt: String,
+        filtered: Vec<String>,
+        show_picker: bool,
+    ) {
         if filtered.is_empty() {
             *self = Self::Idle;
         } else {
             *self = Self::Selecting {
                 prompt,
-                show_picker: false,
+                show_picker,
                 highlighted: None,
                 filtered,
             };
@@ -2150,12 +2155,22 @@ impl Words {
     ) {
         let autocomplete = &config.buffer.text_input.autocomplete;
 
-        let Some(word) = get_word(input, cursor_position) else {
+        let Some(word_bounds) = get_word_bounds(input, cursor_position) else {
             *self = Self::default();
             return;
         };
 
-        let nick = casemapping.normalize(word);
+        let Some(word) = input.get(*word_bounds.start()..*word_bounds.end())
+        else {
+            *self = Self::default();
+            return;
+        };
+
+        let triggered_prefix = word
+            .strip_prefix('@')
+            .filter(|_| *word_bounds.end() == cursor_position);
+
+        let nick = casemapping.normalize(triggered_prefix.unwrap_or(word));
 
         let filtered = users
             .into_iter()
@@ -2223,7 +2238,11 @@ impl Words {
             .map(|user| user.nickname().to_string())
             .collect();
 
-        self.set_selecting(word.to_string(), filtered);
+        self.set_selecting(
+            word.to_string(),
+            filtered,
+            triggered_prefix.is_some(),
+        );
     }
 
     fn process_channels<'a>(
@@ -2280,7 +2299,7 @@ impl Words {
                 .map(ToString::to_string)
                 .collect();
 
-            self.set_selecting(input_channel.to_string(), filtered);
+            self.set_selecting(input_channel.to_string(), filtered, false);
 
             matches!(self, Self::Selecting { .. })
         } else {
@@ -2298,6 +2317,19 @@ impl Words {
         {
             if filtered.is_empty() {
                 return None;
+            }
+
+            if prompt.starts_with('@')
+                && let [nick] = filtered.as_slice()
+            {
+                let next = nick.clone();
+
+                *self = Self::Selected;
+
+                return Some(Entry::Word {
+                    next,
+                    append_suffix: true,
+                });
             }
 
             *show_picker = true;
@@ -2408,11 +2440,11 @@ impl Words {
         match self {
             Self::Idle | Self::Selected { .. } => None,
             Self::Selecting {
+                prompt,
                 show_picker: true,
                 highlighted,
                 filtered,
-                ..
-            } if filtered.len() > 1 => {
+            } if filtered.len() > 1 || prompt.starts_with('@') => {
                 let skip = {
                     let index = if let Some(index) = highlighted {
                         *index

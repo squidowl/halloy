@@ -169,6 +169,8 @@ mod tests {
             reactions: vec![],
             relayed_by: None,
             rerouted_from: None,
+            mentions: vec![],
+            mentions_us: false,
             redaction: None,
             reply_to: None,
         };

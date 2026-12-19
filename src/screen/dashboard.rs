@@ -549,7 +549,7 @@ impl Dashboard {
                                                     Some(reason.clone())
                                                 },
                                             },
-                                            None,
+                                            message::ClientTags::default(),
                                             None,
                                             TokenPriority::User,
                                         );
@@ -687,7 +687,7 @@ impl Dashboard {
                                         .default_reason
                                         .clone(),
                                 ),
-                                None,
+                                message::ClientTags::default(),
                                 None,
                                 TokenPriority::User,
                             );
@@ -2159,7 +2159,7 @@ impl Dashboard {
                                 Some(mode),
                                 Some(vec![nick.to_string()]),
                             ),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::User,
                         );
@@ -2175,7 +2175,7 @@ impl Dashboard {
                         clients.send_from_buffer(
                             &buffer,
                             command::Irc::Whois(None, nick.to_string()),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::User,
                         );
@@ -2191,7 +2191,7 @@ impl Dashboard {
                         clients.send_from_buffer(
                             &buffer,
                             command::Irc::Whowas(nick.to_string(), None),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::User,
                         );
@@ -2234,9 +2234,7 @@ impl Dashboard {
                     buffer::context_menu::Event::InsertNickname(nick) => {
                         if let Some((_, _, pane)) = self.get_focused_mut() {
                             pane.buffer.insert_user_to_input(
-                                nick,
-                                storage,
-                                &config.buffer.text_input.autocomplete,
+                                nick, clients, storage, config,
                             );
                         }
 
@@ -2279,7 +2277,7 @@ impl Dashboard {
                                 nick.to_string(),
                                 params,
                             ),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::High,
                         );
@@ -3731,7 +3729,7 @@ impl Dashboard {
                                     .clone()
                             }),
                         ),
-                        None,
+                        message::ClientTags::default(),
                         None,
                         TokenPriority::High,
                     );

@@ -10,6 +10,7 @@ use iced::{Color, Length, Size, Task, padding};
 
 use super::context_menu::{self, Context, UrlContext, UserContext};
 use super::{input_view, scroll_view};
+use crate::widget::message_content::NickExclusion;
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{Element, message_content, selectable_text};
 use crate::{Theme, font, theme};
@@ -318,7 +319,11 @@ pub fn view<'a>(
                     Option::<fn(Color) -> Color>::None,
                     None,
                     config,
-                    Some(config.buffer.nickname.exclude_set(casemapping)),
+                    Some(NickExclusion::new(
+                        config,
+                        casemapping,
+                        &message.inner.mentions,
+                    )),
                 );
 
                 Some(context_menu::message(
@@ -370,10 +375,12 @@ pub fn view<'a>(
                 &state.input_view,
                 our_user.as_ref(),
                 None,
+                input_view::user_lookup(&state.buffer, clients),
                 None,
                 &state.server,
                 registry,
                 clients.get_multiline_limits(&state.server),
+                clients.get_server_can_send_mentions(&state.server),
                 config,
                 theme,
                 filehost_url,
