@@ -13,6 +13,6 @@ jobs:
     name: Check Changelog
     runs-on: ubuntu-latest
     steps:
-      - uses: tarides/changelog-check-action@8f47e0becbfa549e4c82a3f562aa6f90d2c2ee8c # v4
+      - uses: tarides/changelog-check-action@3a9f4922fcc11321bc08b8643b5d1f89698dfa6e # v5
         with:
           changelog: CHANGELOG.md
