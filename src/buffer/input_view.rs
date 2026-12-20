@@ -851,7 +851,7 @@ fn mention_chip<'a>(
         .on_press(Message::RemoveMention(nick))
         .height(18)
         .padding([0, 5])
-        .style(theme::button::outline),
+        .style(|theme, status| theme::button::secondary(theme, status, false)),
         Some("Remove highlight"),
         widget::tooltip::Position::Top,
         theme,
