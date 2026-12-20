@@ -728,27 +728,30 @@ fn draft_bar<'a>(
         .align_y(Alignment::Center)
     });
 
-    let mentions =
-        (!mentions.is_empty()).then(|| {
-            let label = reply.is_none().then(|| {
-                text("Highlighting")
-                    .style(theme::text::primary)
-                    .size(font_size)
-            });
-
-            row![
-                crate::icon::highlights()
-                    .width(theme::ICON_SIZE)
-                    .height(theme::ICON_SIZE)
-                    .style(theme::text::primary),
-            ]
-            .extend(label.map(Element::from))
-            .extend(mentions.into_iter().map(|nick| {
-                mention_chip(nick, font_size, registry, config, theme)
-            }))
-            .spacing(6)
-            .align_y(Alignment::Center)
+    let mentions = (!mentions.is_empty()).then(|| {
+        let label = reply.is_none().then(|| {
+            text("Highlighting")
+                .style(theme::text::primary)
+                .size(font_size)
         });
+
+        let heading = row![
+            crate::icon::highlights()
+                .width(theme::ICON_SIZE)
+                .height(theme::ICON_SIZE)
+                .style(theme::text::primary),
+        ]
+        .extend(label.map(Element::from))
+        .spacing(6)
+        .align_y(Alignment::Center);
+
+        let chips = row(mentions.into_iter().map(|nick| {
+            mention_chip(nick, font_size, registry, config, theme)
+        }));
+
+        // the chips' own padding separates them from the heading
+        row![heading, chips].align_y(Alignment::Center)
+    });
 
     let remove_reply = reply.is_some().then(|| {
         tooltip(
@@ -851,7 +854,7 @@ fn mention_chip<'a>(
         .on_press(Message::RemoveMention(nick))
         .height(18)
         .padding([0, 5])
-        .style(|theme, status| theme::button::secondary(theme, status, false)),
+        .style(theme::button::ghost),
         Some("Remove highlight"),
         widget::tooltip::Position::Top,
         theme,

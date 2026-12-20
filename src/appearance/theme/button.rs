@@ -249,6 +249,19 @@ pub fn reaction(
     )
 }
 
+pub fn ghost(theme: &Theme, status: Status) -> Style {
+    let button_colors = theme.styles().buttons.secondary;
+
+    button(
+        theme.styles().text.primary.color,
+        Color::TRANSPARENT,
+        button_colors.background_hover,
+        button_colors.background_selected_hover,
+        None,
+        status,
+    )
+}
+
 pub fn bare(_theme: &Theme, status: Status) -> Style {
     match status {
         Status::Active | Status::Pressed | Status::Hovered => Style {
