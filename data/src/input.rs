@@ -513,7 +513,7 @@ fn draft_path() -> PathBuf {
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct SavedDraft {
-    #[serde(rename = "text")]
+    #[serde(flatten)]
     pub draft: Draft,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reply: Option<DraftReply>,

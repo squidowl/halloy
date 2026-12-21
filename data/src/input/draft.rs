@@ -1,7 +1,7 @@
 use std::mem;
 use std::ops::Range;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::user::Nick;
 use crate::{isupport, message};
@@ -14,11 +14,8 @@ pub struct Draft {
     /// spans whose text is intact but no longer separated by a word boundary.
     /// these are kept so they return once a separator is typed.
     held: Vec<Span>,
-    /// reply authors to leave unmentioned, since their nickname may not be in
-    /// the text to make plain
+    /// reply authors to leave unmentioned
     excluded: Vec<Nick>,
-    /// nickname text the user made plain, which implicit detection skips
-    plain: Vec<Range<usize>>,
 }
 
 /// a range of the text anchored to where it was inserted
@@ -34,6 +31,12 @@ pub enum Kind {
 }
 
 impl Kind {
+    fn nick(&self) -> &Nick {
+        match self {
+            Kind::Mention(nick) => nick,
+        }
+    }
+
     fn renormalize(&mut self, casemapping: isupport::CaseMap) {
         match self {
             Kind::Mention(nick) => nick.renormalize(casemapping),
@@ -41,25 +44,40 @@ impl Kind {
     }
 }
 
-/// a piece of a tokenized draft, expressing any side effects that are not
-/// visible just from the text.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Token {
-    Text(String),
-    Mention { nickname: String },
-    Plain { plain: String },
+// the text is stored on its own, so versions that don't know about facets can
+// still read it
+#[derive(Serialize, Deserialize)]
+struct Serialized {
+    text: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "deserialize_facets"
+    )]
+    facets: Vec<Facet>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    excluded: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
-#[serde(untagged)]
-enum Serialized {
-    WithRemoved {
-        tokens: Vec<Token>,
-        removed: Vec<String>,
-    },
-    Tokens(Vec<Token>),
-    Text(String),
+#[serde(tag = "type", rename_all = "kebab-case")]
+enum Facet {
+    Mention { start: usize, end: usize },
+}
+
+fn deserialize_facets<'de, D>(deserializer: D) -> Result<Vec<Facet>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let facets = match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Array(facets) => facets,
+        _ => vec![],
+    };
+
+    Ok(facets
+        .into_iter()
+        .filter_map(|facet| serde_json::from_value(facet).ok())
+        .collect())
 }
 
 impl Draft {
@@ -69,7 +87,6 @@ impl Draft {
             spans,
             held: vec![],
             excluded: vec![],
-            plain: vec![],
         }
     }
 
@@ -77,22 +94,13 @@ impl Draft {
         self.text.is_empty()
     }
 
-    pub fn explicit_mentions(
-        &self,
-    ) -> impl Iterator<Item = (&Range<usize>, &Nick)> {
+    pub fn mentions(&self) -> impl Iterator<Item = (&Range<usize>, &Nick)> {
         self.spans.iter().map(|span| match &span.kind {
             Kind::Mention(nick) => (&span.range, nick),
         })
     }
 
     pub fn insert(&mut self, span: Span) -> bool {
-        match &span.kind {
-            // inserting a removed nickname asks for it again
-            Kind::Mention(nick) => {
-                self.restore_mentions(nick);
-            }
-        }
-
         if self
             .spans
             .iter()
@@ -101,7 +109,6 @@ impl Draft {
             return false;
         }
 
-        self.plain.retain(|range| *range != span.range);
         self.spans.push(span);
 
         true
@@ -124,23 +131,12 @@ impl Draft {
         self.spans.len() + self.held.len() != count
     }
 
-    // makes the text at `range` plain until it is edited, leaving other
-    // occurrences of its nickname alone
-    pub fn make_plain(&mut self, range: Range<usize>) -> bool {
+    pub fn remove_mention_at(&mut self, range: &Range<usize>) -> bool {
         let count = self.spans.len();
-        self.spans.retain(|span| span.range != range);
 
-        if self.plain.contains(&range) {
-            return self.spans.len() != count;
-        }
+        self.spans.retain(|span| span.range != *range);
 
-        self.plain.push(range);
-
-        true
-    }
-
-    pub fn is_plain(&self, range: &Range<usize>) -> bool {
-        self.plain.contains(range)
+        self.spans.len() != count
     }
 
     pub fn restore_mentions(&mut self, nick: &Nick) -> bool {
@@ -182,25 +178,20 @@ impl Draft {
         spans.append(&mut self.held);
 
         spans.retain_mut(|span| reanchor(&mut span.range, &old, &new));
-        self.plain.retain_mut(|range| reanchor(range, &old, &new));
 
         // one scan of the text checks every span
         let nicks = spans
             .iter()
-            .map(|span| match &span.kind {
-                Kind::Mention(nick) => nick.clone(),
-            })
+            .map(|span| span.kind.nick().clone())
             .collect::<Vec<_>>();
         let found = message::find_nicks(&text, &nicks, casemapping);
 
         for span in spans {
             // text typed directly against the span changes the word until a
             // separator is typed between them
-            let intact = match &span.kind {
-                Kind::Mention(nick) => found.iter().any(|(range, found)| {
-                    *range == span.range && found == nick
-                }),
-            };
+            let intact = found.iter().any(|(range, found)| {
+                *range == span.range && found == span.kind.nick()
+            });
 
             if intact {
                 self.spans.push(span);
@@ -212,82 +203,6 @@ impl Draft {
         self.text = text;
 
         new
-    }
-
-    pub fn tokenize(&self) -> Vec<Token> {
-        let mut spans = self
-            .spans
-            .iter()
-            .chain(&self.held)
-            .map(|span| (&span.range, Some(&span.kind)))
-            .chain(self.plain.iter().map(|range| (range, None)))
-            .filter(|(range, _)| {
-                self.text
-                    .get((*range).clone())
-                    .is_some_and(|text| !text.is_empty())
-            })
-            .collect::<Vec<_>>();
-        spans.sort_by_key(|(range, _)| range.start);
-
-        let mut tokens = vec![];
-        let mut offset = 0;
-
-        for (range, kind) in spans {
-            if range.start < offset {
-                continue;
-            }
-
-            if range.start > offset {
-                tokens.push(Token::Text(
-                    self.text[offset..range.start].to_string(),
-                ));
-            }
-
-            let text = self.text[range.clone()].to_string();
-
-            tokens.push(match kind {
-                Some(Kind::Mention(_)) => Token::Mention { nickname: text },
-                None => Token::Plain { plain: text },
-            });
-
-            offset = range.end;
-        }
-
-        if offset < self.text.len() {
-            tokens.push(Token::Text(self.text[offset..].to_string()));
-        }
-
-        tokens
-    }
-
-    pub fn from_tokens(tokens: impl IntoIterator<Item = Token>) -> Self {
-        let mut draft = Self::default();
-
-        for token in tokens {
-            match token {
-                Token::Text(text) => draft.text.push_str(&text),
-                Token::Mention { nickname } => {
-                    let start = draft.text.len();
-                    draft.text.push_str(&nickname);
-
-                    draft.spans.push(Span {
-                        range: start..draft.text.len(),
-                        kind: Kind::Mention(Nick::from_string(
-                            nickname,
-                            isupport::CaseMap::default(),
-                        )),
-                    });
-                }
-                Token::Plain { plain } => {
-                    let start = draft.text.len();
-                    draft.text.push_str(&plain);
-
-                    draft.plain.push(start..draft.text.len());
-                }
-            }
-        }
-
-        draft
     }
 }
 
@@ -348,40 +263,59 @@ fn changed_region(
 
 impl From<Serialized> for Draft {
     fn from(serialized: Serialized) -> Self {
-        match serialized {
-            Serialized::WithRemoved { tokens, removed } => Self {
-                excluded: removed
-                    .into_iter()
-                    .map(|nickname| {
-                        Nick::from_string(
-                            nickname,
-                            isupport::CaseMap::default(),
-                        )
-                    })
-                    .collect(),
-                ..Self::from_tokens(tokens)
-            },
-            Serialized::Tokens(tokens) => Self::from_tokens(tokens),
-            Serialized::Text(text) => Self::new(text, vec![]),
+        let mut draft = Self::new(serialized.text, vec![]);
+
+        for facet in serialized.facets {
+            let range = match facet {
+                Facet::Mention { start, end } => start..end,
+            };
+
+            let Some(nickname) = draft
+                .text
+                .get(range.clone())
+                .filter(|text| !text.is_empty())
+            else {
+                continue;
+            };
+
+            let nick = Nick::from_str(nickname, isupport::CaseMap::default());
+
+            draft.insert(Span {
+                range,
+                kind: Kind::Mention(nick),
+            });
         }
+
+        draft.excluded = serialized
+            .excluded
+            .into_iter()
+            .map(|nickname| {
+                Nick::from_string(nickname, isupport::CaseMap::default())
+            })
+            .collect();
+
+        draft
     }
 }
 
 impl From<Draft> for Serialized {
     fn from(draft: Draft) -> Self {
-        let tokens = draft.tokenize();
+        let facets = draft
+            .spans
+            .iter()
+            .chain(&draft.held)
+            .map(|span| match span.kind {
+                Kind::Mention(_) => Facet::Mention {
+                    start: span.range.start,
+                    end: span.range.end,
+                },
+            })
+            .collect();
 
-        if draft.excluded.is_empty() {
-            Serialized::Tokens(tokens)
-        } else {
-            Serialized::WithRemoved {
-                tokens,
-                removed: draft
-                    .excluded
-                    .iter()
-                    .map(ToString::to_string)
-                    .collect(),
-            }
+        Self {
+            facets,
+            excluded: draft.excluded.iter().map(ToString::to_string).collect(),
+            text: draft.text,
         }
     }
 }
@@ -404,7 +338,10 @@ mod tests {
         );
 
         let json = serde_json::to_string(&draft).unwrap();
-        assert_eq!(json, r#"[{"nickname":"alice"},": hello"]"#);
+        assert_eq!(
+            json,
+            r#"{"text":"alice: hello","facets":[{"type":"mention","start":0,"end":5}]}"#
+        );
         assert_eq!(serde_json::from_str::<Draft>(&json).unwrap(), draft);
 
         let mut draft = Draft::new("hi bob".to_string(), vec![]);
@@ -414,7 +351,7 @@ mod tests {
         ));
 
         let json = serde_json::to_string(&draft).unwrap();
-        assert_eq!(json, r#"{"tokens":["hi bob"],"removed":["bob"]}"#);
+        assert_eq!(json, r#"{"text":"hi bob","excluded":["bob"]}"#);
         assert_eq!(serde_json::from_str::<Draft>(&json).unwrap(), draft);
     }
 

@@ -1,5 +1,5 @@
 use std::ops::Range;
-use std::slice;
+use std::{mem, slice};
 
 use data::input::Draft;
 use data::input::draft::{Kind, Span};
@@ -12,11 +12,8 @@ use itertools::Itertools;
 
 use super::input_lines;
 
-#[derive(Clone, Copy)]
-pub struct Implicit<'a> {
-    pub lookup: &'a dyn Fn(Nick) -> Option<Nick>,
-    pub case_insensitive: bool,
-}
+/// resolves a typed nickname to the user it would mention
+pub type Lookup<'a> = &'a dyn Fn(Nick) -> Option<Nick>;
 
 #[derive(Debug, Clone)]
 pub struct Composer {
@@ -26,6 +23,8 @@ pub struct Composer {
     last_change_byte_range: Range<usize>,
     revision: u64,
     undoable: Option<Undoable>,
+    /// the text as `add_typed_mentions` last saw it
+    searched: String,
 }
 
 #[derive(Debug, Clone)]
@@ -56,6 +55,8 @@ impl Composer {
         let text = draft.text.clone();
         draft.edit(text, None, casemapping);
 
+        let searched = draft.text.clone();
+
         Self {
             content,
             last_change_byte_range: draft.text.len()..draft.text.len(),
@@ -63,6 +64,7 @@ impl Composer {
             casemapping,
             revision: 0,
             undoable: None,
+            searched,
         }
     }
 
@@ -161,6 +163,9 @@ impl Composer {
             self.casemapping,
         )?;
 
+        // inserting a removed nickname asks for it again
+        self.draft.restore_mentions(&nick);
+
         self.draft
             .insert(Span {
                 range: range.clone(),
@@ -174,42 +179,79 @@ impl Composer {
             return false;
         }
 
-        self.undoable
-            .take()
-            .is_some_and(|undoable| self.draft.make_plain(undoable.range))
+        self.undoable.take().is_some_and(|undoable| {
+            self.draft.remove_mention_at(&undoable.range)
+        })
     }
 
-    // nicknames typed after this are mentions again
-    pub fn remove_mention(
-        &mut self,
-        nick: &Nick,
-        message_starts: &[Option<usize>],
-        implicit: Option<Implicit<'_>>,
-    ) {
-        let ranges = self.mention_ranges(message_starts, implicit);
+    /// mentions nicknames that `lookup` knows and that weren't in the text the
+    /// last time this ran, so that a removed mention stays removed until its
+    /// nickname is typed again. returns true if any were found.
+    pub fn add_typed_mentions(&mut self, lookup: Option<Lookup<'_>>) -> bool {
+        if self.searched == self.draft.text {
+            return false;
+        }
 
-        self.draft.remove_mentions(nick);
+        let searched =
+            mem::replace(&mut self.searched, self.draft.text.clone());
 
-        for (range, mentioned) in ranges {
-            if mentioned == *nick {
-                self.draft.make_plain(range);
+        let Some(lookup) = lookup else {
+            return false;
+        };
+
+        let find = |text: &str| {
+            find_typed_nicks(text, self.casemapping, false, lookup)
+                .into_iter()
+                .map(|(range, nick)| Span {
+                    range,
+                    kind: Kind::Mention(nick),
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let found = find(&self.draft.text);
+        let mut seen = Draft::new(searched.clone(), find(&searched));
+        seen.edit(
+            self.draft.text.clone(),
+            Some(self.cursor_offset()),
+            self.casemapping,
+        );
+
+        let mut detected = false;
+
+        for span in found {
+            if !seen.spans.contains(&span) {
+                detected |= self.draft.insert(span);
             }
         }
+
+        detected
+    }
+
+    /// makes the next `add_typed_mentions` treat the whole text as newly typed
+    pub fn mark_unsearched(&mut self) {
+        self.searched.clear();
+    }
+
+    pub fn remove_mention(&mut self, nick: &Nick) -> bool {
+        self.draft.remove_mentions(nick)
     }
 
     pub fn restore_mention(&mut self, nick: &Nick) -> bool {
         self.draft.restore_mentions(nick)
     }
 
+    /// `search` also mentions every nickname in the text that it knows, in any
+    /// case
     pub fn mentions_by_line(
         &self,
         message_starts: &[Option<usize>],
-        implicit: Option<Implicit<'_>>,
+        search: Option<Lookup<'_>>,
     ) -> Vec<Vec<Nick>> {
         let mut by_line =
             vec![Vec::new(); input_lines(&self.draft.text).count()];
 
-        for (range, nick) in self.mention_ranges(message_starts, implicit) {
+        for (range, nick) in self.mention_ranges(message_starts, search) {
             let line = self.draft.text[..range.start].matches('\n').count();
 
             if !by_line[line].contains(&nick) {
@@ -221,10 +263,9 @@ impl Composer {
     }
 
     // backspace at the end of a mention removes the mention before the text
-    pub fn make_plain_before_cursor(
+    pub fn remove_mention_before_cursor(
         &mut self,
         message_starts: &[Option<usize>],
-        implicit: Option<Implicit<'_>>,
     ) -> bool {
         if self.content.selection().is_some() {
             return false;
@@ -232,22 +273,21 @@ impl Composer {
 
         let cursor = self.cursor_offset();
 
-        let Some(range) = self
-            .mention_ranges(message_starts, implicit)
+        let Some((range, _)) = self
+            .mention_ranges(message_starts, None)
             .into_iter()
-            .map(|(range, _)| range)
-            .find(|range| range.end == cursor)
+            .find(|(range, _)| range.end == cursor)
         else {
             return false;
         };
 
-        self.draft.make_plain(range)
+        self.draft.remove_mention_at(&range)
     }
 
     fn mention_ranges(
         &self,
         message_starts: &[Option<usize>],
-        implicit: Option<Implicit<'_>>,
+        search: Option<Lookup<'_>>,
     ) -> Vec<(Range<usize>, Nick)> {
         let mut line_start = 0;
         let message_starts = input_lines(&self.draft.text)
@@ -264,29 +304,13 @@ impl Composer {
             })
             .collect::<Vec<_>>();
 
-        let implicit = implicit.map_or_else(Vec::new, |implicit| {
-            // a nickname inside a link is part of the link, not a mention
-            let urls = message::find_urls(&self.draft.text);
-
-            message::find_known_nicks(
-                &self.draft.text,
-                self.casemapping,
-                implicit.case_insensitive,
-                implicit.lookup,
-            )
-            .into_iter()
-            .filter(|(range, _)| {
-                !self.draft.is_plain(range)
-                    && !urls.iter().any(|url| {
-                        url.start < range.end && range.start < url.end
-                    })
-            })
-            .collect()
+        let typed = search.map_or_else(Vec::new, |lookup| {
+            find_typed_nicks(&self.draft.text, self.casemapping, true, lookup)
         });
 
         self.draft
-            .explicit_mentions()
-            .chain(implicit.iter().map(|(range, nick)| (range, nick)))
+            .mentions()
+            .chain(typed.iter().map(|(range, nick)| (range, nick)))
             .sorted_by_key(|(range, _)| range.start)
             .filter(|(range, _)| {
                 let line = self.draft.text[..range.start].matches('\n').count();
@@ -327,6 +351,25 @@ impl Composer {
     }
 }
 
+fn find_typed_nicks(
+    text: &str,
+    casemapping: CaseMap,
+    case_insensitive: bool,
+    lookup: Lookup<'_>,
+) -> Vec<(Range<usize>, Nick)> {
+    // a nickname inside a link is part of the link, not a mention
+    let urls = message::find_urls(text);
+
+    message::find_known_nicks(text, casemapping, case_insensitive, lookup)
+        .into_iter()
+        .filter(|(range, _)| {
+            !urls
+                .iter()
+                .any(|url| url.start < range.end && range.start < url.end)
+        })
+        .collect()
+}
+
 fn byte_offset(text: &str, position: Position) -> usize {
     text.split_inclusive('\n')
         .take(position.line)
@@ -362,13 +405,6 @@ mod tests {
         input_lines(text).map(|_| Some(0)).collect()
     }
 
-    fn case_sensitive(lookup: &dyn Fn(Nick) -> Option<Nick>) -> Implicit<'_> {
-        Implicit {
-            lookup,
-            case_insensitive: false,
-        }
-    }
-
     #[test]
     fn any_case_matches_typed_nicknames_in_any_case() {
         let casemapping = CaseMap::default();
@@ -384,13 +420,8 @@ mod tests {
         );
 
         assert_eq!(
-            composer.mentions_by_line(
-                &whole_lines(composer.text()),
-                Some(Implicit {
-                    lookup: &lookup,
-                    case_insensitive: true,
-                })
-            ),
+            composer
+                .mentions_by_line(&whole_lines(composer.text()), Some(&lookup)),
             [vec![nick("Bob")], vec![]]
         );
     }
@@ -404,7 +435,7 @@ mod tests {
             users.iter().find(|user| **user == candidate).cloned()
         };
 
-        let composer = Composer::new(
+        let mut composer = Composer::new(
             &Draft::new(
                 "https://github.com/bob/project\n/me waves at bob\n/kick bob"
                     .to_owned(),
@@ -413,20 +444,20 @@ mod tests {
             casemapping,
         );
 
+        composer.mark_unsearched();
+        assert!(composer.add_typed_mentions(Some(&implicit)));
+
         assert_eq!(
             composer.mentions_by_line(
                 // the command line has nothing mentionable
                 &[Some(0), Some(4), None],
-                Some(case_sensitive(&implicit))
+                None
             ),
             [vec![], vec![nick("bob")], vec![]]
         );
         // mentionable only after the start of the line's message
         assert_eq!(
-            composer.mentions_by_line(
-                &[Some(0), Some(17), None],
-                Some(case_sensitive(&implicit))
-            ),
+            composer.mentions_by_line(&[Some(0), Some(17), None], None),
             [vec![], vec![], vec![]]
         );
     }
@@ -440,16 +471,16 @@ mod tests {
             users.iter().find(|user| **user == candidate).cloned()
         };
 
-        let composer = Composer::new(
+        let mut composer = Composer::new(
             &Draft::new("bob BOB Bob".to_owned(), vec![]),
             casemapping,
         );
 
+        composer.mark_unsearched();
+        assert!(composer.add_typed_mentions(Some(&implicit)));
+
         assert_eq!(
-            composer.mentions_by_line(
-                &whole_lines(composer.text()),
-                Some(case_sensitive(&implicit))
-            ),
+            composer.mentions_by_line(&whole_lines(composer.text()), None),
             [vec![nick("Bob")]]
         );
     }
@@ -468,29 +499,25 @@ mod tests {
             casemapping,
         );
 
-        assert_eq!(
-            composer.mentions_by_line(
-                &whole_lines(composer.text()),
-                Some(case_sensitive(&implicit))
-            ),
-            [vec![nick("alice"), nick("bob")], vec![]]
-        );
         // explicit mode leaves typed nicknames alone
+        composer.mark_unsearched();
+        assert!(!composer.add_typed_mentions(None));
         assert_eq!(
             composer.mentions_by_line(&whole_lines(composer.text()), None),
             [vec![], vec![]]
         );
 
-        composer.remove_mention(
-            &nick("alice"),
-            &whole_lines("alice and bob\nnot carol"),
-            Some(case_sensitive(&implicit)),
-        );
+        composer.mark_unsearched();
+        assert!(composer.add_typed_mentions(Some(&implicit)));
         assert_eq!(
-            composer.mentions_by_line(
-                &whole_lines(composer.text()),
-                Some(case_sensitive(&implicit))
-            ),
+            composer.mentions_by_line(&whole_lines(composer.text()), None),
+            [vec![nick("alice"), nick("bob")], vec![]]
+        );
+
+        composer.remove_mention(&nick("alice"));
+        assert!(!composer.add_typed_mentions(Some(&implicit)));
+        assert_eq!(
+            composer.mentions_by_line(&whole_lines(composer.text()), None),
             [vec![nick("bob")], vec![]]
         );
 
@@ -501,11 +528,9 @@ mod tests {
                 selection: None,
             },
         );
+        assert!(composer.add_typed_mentions(Some(&implicit)));
         assert_eq!(
-            composer.mentions_by_line(
-                &whole_lines(composer.text()),
-                Some(case_sensitive(&implicit))
-            ),
+            composer.mentions_by_line(&whole_lines(composer.text()), None),
             [vec![nick("bob")], vec![nick("alice")]]
         );
     }

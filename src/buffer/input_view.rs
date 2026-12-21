@@ -16,7 +16,6 @@ use data::config::buffer::text_input::{
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
-use data::input::draft::Kind;
 use data::input::{self, CodeFence, RawInput};
 use data::isupport::CaseMap;
 use data::message::UserLookup;
@@ -381,8 +380,8 @@ pub fn view<'a>(
                 mentions: mentions_by_line.clone(),
                 casemapping: state.composer.casemapping(),
             },
-            move |kind: Kind, theme: &Theme| {
-                spans::style(&kind, registry, config, theme)
+            move |nick: Nick, theme: &Theme| {
+                spans::style(&nick, registry, config, theme)
             },
         );
 
@@ -1030,6 +1029,13 @@ impl State {
 
         // completions, cuts, replies, etc. change the text outside of edits
         self.reparse_if_changed(buffer, clients, config);
+
+        // a recalled message isn't the draft until it is edited
+        if self.add_typed_mentions(buffer, clients, config)
+            && self.selected_history.is_none()
+        {
+            self.record_draft(buffer, storage);
+        }
 
         result
     }
@@ -1808,18 +1814,7 @@ impl State {
                 (self.focus(), None)
             }
             Message::RemoveMention(nick) => {
-                self.with_mention_context(
-                    buffer,
-                    clients,
-                    config,
-                    |composer, message_starts, implicit| {
-                        composer.remove_mention(
-                            &nick,
-                            message_starts,
-                            implicit,
-                        );
-                    },
-                );
+                self.composer.remove_mention(&nick);
                 self.record_draft(buffer, storage);
 
                 (self.focus(), None)
@@ -1870,13 +1865,8 @@ impl State {
                 if matches!(
                     action,
                     text_editor::Action::Edit(text_editor::Edit::Backspace)
-                ) && (self.composer.undo_mention()
-                    || self.with_mention_context(
-                        buffer,
-                        clients,
-                        config,
-                        Composer::make_plain_before_cursor,
-                    ))
+                ) && self
+                    .remove_mention_before_cursor(buffer, clients, config)
                 {
                     // closes a picker left open by tab cycling
                     self.process_completion_and_notice(
@@ -2894,6 +2884,11 @@ impl State {
         // update the input content
         self.composer.load(draft);
 
+        // input history only keeps the text of a message
+        if self.selected_history.is_some() {
+            self.composer.mark_unsearched();
+        }
+
         if record_draft {
             self.record_draft(buffer, storage);
         }
@@ -2993,6 +2988,7 @@ impl State {
 
         // a nick picked from the user list is meant as a mention
         self.composer.insert_mention(nick);
+        self.add_typed_mentions(&buffer, clients, config);
 
         self.reparse_if_changed(&buffer, clients, config);
         self.record_draft(&buffer, storage);
@@ -3048,62 +3044,53 @@ impl State {
         can_send_mentions: bool,
         config: &Config,
     ) -> Vec<Vec<Nick>> {
-        let message_starts = self
-            .parsed
-            .iter()
-            .map(|line| line.message_start)
-            .collect::<Vec<_>>();
-
         let lookup =
             typed_nick_lookup(config, users, self.composer.casemapping());
 
-        let implicit = (!can_send_mentions
-            || config.buffer.mentions.mode == mentions::Mode::Implicit)
-            .then_some(composer::Implicit {
-                lookup: &lookup,
-                case_insensitive: !can_send_mentions,
-            });
-
-        self.composer.mentions_by_line(&message_starts, implicit)
+        self.composer.mentions_by_line(
+            &self.message_starts(),
+            (!can_send_mentions).then_some(&lookup),
+        )
     }
 
-    // runs `f` with what the composer needs to find mentions in the draft
-    fn with_mention_context<T>(
+    fn message_starts(&self) -> Vec<Option<usize>> {
+        self.parsed.iter().map(|line| line.message_start).collect()
+    }
+
+    fn add_typed_mentions(
         &mut self,
         buffer: &buffer::Upstream,
         clients: &client::Map,
         config: &Config,
-        f: impl FnOnce(
-            &mut Composer,
-            &[Option<usize>],
-            Option<composer::Implicit<'_>>,
-        ) -> T,
-    ) -> T {
-        self.reparse_if_changed(buffer, clients, config);
-
-        let message_starts = self
-            .parsed
-            .iter()
-            .map(|line| line.message_start)
-            .collect::<Vec<_>>();
-
-        let can_send_mentions =
-            clients.get_server_can_send_mentions(buffer.as_server());
-
+    ) -> bool {
         let lookup = typed_nick_lookup(
             config,
             user_lookup(buffer, clients),
             self.composer.casemapping(),
         );
 
-        let implicit = (!can_send_mentions
-            || config.buffer.mentions.mode == mentions::Mode::Implicit)
-            .then_some(composer::Implicit {
-                lookup: &lookup,
-                case_insensitive: !can_send_mentions,
-            });
+        self.composer.add_typed_mentions(
+            (config.buffer.mentions.mode == mentions::Mode::Implicit)
+                .then_some(&lookup),
+        )
+    }
 
-        f(&mut self.composer, &message_starts, implicit)
+    fn remove_mention_before_cursor(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> bool {
+        if !clients.get_server_can_send_mentions(buffer.as_server()) {
+            return false;
+        }
+
+        self.reparse_if_changed(buffer, clients, config);
+
+        let message_starts = self.message_starts();
+
+        self.composer.undo_mention()
+            || self.composer.remove_mention_before_cursor(&message_starts)
     }
 
     /// `mentions` along with the nickname being replied to

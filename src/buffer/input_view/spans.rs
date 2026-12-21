@@ -1,6 +1,5 @@
 use std::ops::Range;
 
-use data::input::draft::Kind;
 use data::isupport::CaseMap;
 use data::user::Nick;
 use data::{Config, User, message, metadata, target};
@@ -9,16 +8,14 @@ use iced::widget::text;
 use crate::Theme;
 
 pub fn style(
-    kind: &Kind,
+    nick: &Nick,
     registry: &dyn metadata::Registry,
     config: &Config,
     theme: &Theme,
 ) -> text::highlighter::Style {
-    match kind {
-        Kind::Mention(nick) => text::highlighter::Style {
-            color: Some(mention_color(nick, registry, config, theme)),
-            style: None,
-        },
+    text::highlighter::Style {
+        color: Some(mention_color(nick, registry, config, theme)),
+        style: None,
     }
 }
 
@@ -35,8 +32,8 @@ pub struct Parser {
 
 impl text::Parser for Parser {
     type Settings = Settings;
-    type Output = Kind;
-    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Kind)>;
+    type Output = Nick;
+    type Iterator<'a> = std::vec::IntoIter<(Range<usize>, Nick)>;
 
     fn new(settings: &Self::Settings) -> Self {
         Self {
@@ -64,11 +61,7 @@ impl text::Parser for Parser {
             return vec![].into_iter();
         };
 
-        message::find_nicks(line, nicks, self.settings.casemapping)
-            .into_iter()
-            .map(|(range, nick)| (range, Kind::Mention(nick)))
-            .collect::<Vec<_>>()
-            .into_iter()
+        message::find_nicks(line, nicks, self.settings.casemapping).into_iter()
     }
 
     fn current_line(&self) -> usize {
