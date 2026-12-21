@@ -225,11 +225,6 @@ impl Composer {
         detected
     }
 
-    /// makes the next `add_typed_mentions` treat the whole text as newly typed
-    pub fn mark_unsearched(&mut self) {
-        self.searched.clear();
-    }
-
     pub fn remove_mention(&mut self, nick: &Nick) -> bool {
         self.draft.remove_mentions(nick)
     }
@@ -437,7 +432,7 @@ mod tests {
             casemapping,
         );
 
-        composer.mark_unsearched();
+        composer.searched.clear();
         assert!(composer.add_typed_mentions(Some(&implicit)));
 
         assert_eq!(
@@ -469,7 +464,7 @@ mod tests {
             casemapping,
         );
 
-        composer.mark_unsearched();
+        composer.searched.clear();
         assert!(composer.add_typed_mentions(Some(&implicit)));
 
         assert_eq!(
@@ -493,14 +488,14 @@ mod tests {
         );
 
         // explicit mode leaves typed nicknames alone
-        composer.mark_unsearched();
+        composer.searched.clear();
         assert!(!composer.add_typed_mentions(None));
         assert_eq!(
             composer.mentions_by_line(&whole_lines(composer.text()), None),
             [vec![], vec![]]
         );
 
-        composer.mark_unsearched();
+        composer.searched.clear();
         assert!(composer.add_typed_mentions(Some(&implicit)));
         assert_eq!(
             composer.mentions_by_line(&whole_lines(composer.text()), None),

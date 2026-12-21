@@ -360,9 +360,9 @@ impl Manager {
     pub fn record_input_history(
         &mut self,
         buffer: &buffer::Upstream,
-        text: String,
+        draft: input::Draft,
     ) {
-        self.input_storage.record(buffer, text);
+        self.input_storage.record(buffer, draft);
     }
 
     pub fn input<'a>(&'a self, buffer: &buffer::Upstream) -> input::Cache<'a> {

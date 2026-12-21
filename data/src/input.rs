@@ -372,7 +372,7 @@ pub struct RawInput {
 
 #[derive(Debug, Clone, Default)]
 pub struct Storage {
-    sent: HashMap<buffer::Upstream, Vec<String>>,
+    sent: HashMap<buffer::Upstream, Vec<Draft>>,
     draft_messages: HashMap<buffer::Upstream, Draft>,
     draft_reply: HashMap<buffer::Upstream, DraftReply>,
     cursor_position: HashMap<buffer::Upstream, (usize, usize)>,
@@ -394,7 +394,7 @@ impl Storage {
         }
     }
 
-    pub fn record(&mut self, buffer: &buffer::Upstream, text: String) {
+    pub fn record(&mut self, buffer: &buffer::Upstream, draft: Draft) {
         if self.oldest_unsaved_draft_at.is_none() {
             self.oldest_unsaved_draft_at = Some(Instant::now());
         }
@@ -404,7 +404,7 @@ impl Storage {
 
         let history = self.sent.entry(buffer.clone()).or_default();
 
-        history.insert(0, text);
+        history.insert(0, draft);
         history.truncate(INPUT_HISTORY_LENGTH);
     }
 
@@ -575,7 +575,7 @@ fn load_drafts() -> Result<HashMap<buffer::Upstream, SavedDraft>, storage::Error
 /// Cached values for a buffers input
 #[derive(Debug, Clone, Copy)]
 pub struct Cache<'a> {
-    pub history: &'a [String],
+    pub history: &'a [Draft],
     pub draft: Option<&'a Draft>,
     pub draft_reply: Option<&'a DraftReply>,
     pub cursor_position: Option<&'a (usize, usize)>,

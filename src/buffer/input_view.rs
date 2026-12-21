@@ -1321,7 +1321,7 @@ impl State {
 
                     storage.record_input_history(
                         buffer,
-                        self.composer.text().to_owned(),
+                        self.composer.draft().clone(),
                     );
                     let mut line_mentions = self
                         .mentions_by_line(
@@ -1465,14 +1465,11 @@ impl State {
                         self.selected_history = Some(0);
                     }
 
-                    let new_input = input::Draft::new(
-                        cache
-                            .history
-                            .get(self.selected_history.unwrap())
-                            .unwrap()
-                            .clone(),
-                        vec![],
-                    );
+                    let new_input = cache
+                        .history
+                        .get(self.selected_history.unwrap())
+                        .unwrap()
+                        .clone();
 
                     self.on_history_navigation(
                         buffer, clients, storage, config, &new_input, false,
@@ -1511,10 +1508,7 @@ impl State {
                         cache.draft.cloned().unwrap_or_default()
                     } else {
                         *index -= 1;
-                        input::Draft::new(
-                            cache.history.get(*index).unwrap().clone(),
-                            vec![],
-                        )
+                        cache.history.get(*index).unwrap().clone()
                     };
 
                     self.on_history_navigation(
@@ -2890,11 +2884,6 @@ impl State {
     ) -> (Task<Message>, Option<Event>) {
         // update the input content
         self.composer.load(draft);
-
-        // input history only keeps the text of a message
-        if self.selected_history.is_some() {
-            self.composer.mark_unsearched();
-        }
 
         if record_draft {
             self.record_draft(buffer, storage);
