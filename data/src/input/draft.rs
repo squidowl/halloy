@@ -14,7 +14,11 @@ pub struct Draft {
     /// spans whose text is intact but no longer separated by a word boundary.
     /// these are kept so they return once a separator is typed.
     held: Vec<Span>,
-    removed: Vec<Nick>,
+    /// reply authors to leave unmentioned, since their nickname may not be in
+    /// the text to make plain
+    excluded: Vec<Nick>,
+    /// nickname text the user made plain, which implicit detection skips
+    plain: Vec<Range<usize>>,
 }
 
 /// a range of the text anchored to where it was inserted
@@ -44,6 +48,7 @@ impl Kind {
 pub enum Token {
     Text(String),
     Mention { nickname: String },
+    Plain { plain: String },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -63,7 +68,8 @@ impl Draft {
             text,
             spans,
             held: vec![],
-            removed: vec![],
+            excluded: vec![],
+            plain: vec![],
         }
     }
 
@@ -71,7 +77,9 @@ impl Draft {
         self.text.is_empty()
     }
 
-    pub fn mentions(&self) -> impl Iterator<Item = (&Range<usize>, &Nick)> {
+    pub fn explicit_mentions(
+        &self,
+    ) -> impl Iterator<Item = (&Range<usize>, &Nick)> {
         self.spans.iter().map(|span| match &span.kind {
             Kind::Mention(nick) => (&span.range, nick),
         })
@@ -93,6 +101,7 @@ impl Draft {
             return false;
         }
 
+        self.plain.retain(|range| *range != span.range);
         self.spans.push(span);
 
         true
@@ -102,8 +111,8 @@ impl Draft {
     pub fn remove_mentions(&mut self, nick: &Nick) -> bool {
         let count = self.spans.len() + self.held.len();
 
-        if !self.removed.contains(nick) {
-            self.removed.push(nick.clone());
+        if !self.excluded.contains(nick) {
+            self.excluded.push(nick.clone());
         }
 
         let keep = |span: &Span| match &span.kind {
@@ -115,12 +124,31 @@ impl Draft {
         self.spans.len() + self.held.len() != count
     }
 
+    // makes the text at `range` plain until it is edited, leaving other
+    // occurrences of its nickname alone
+    pub fn make_plain(&mut self, range: Range<usize>) -> bool {
+        let count = self.spans.len();
+        self.spans.retain(|span| span.range != range);
+
+        if self.plain.contains(&range) {
+            return self.spans.len() != count;
+        }
+
+        self.plain.push(range);
+
+        true
+    }
+
+    pub fn is_plain(&self, range: &Range<usize>) -> bool {
+        self.plain.contains(range)
+    }
+
     pub fn restore_mentions(&mut self, nick: &Nick) -> bool {
-        let count = self.removed.len();
+        let count = self.excluded.len();
 
-        self.removed.retain(|removed| removed != nick);
+        self.excluded.retain(|excluded| excluded != nick);
 
-        self.removed.len() != count
+        self.excluded.len() != count
     }
 
     pub fn renormalize(&mut self, casemapping: isupport::CaseMap) {
@@ -128,13 +156,13 @@ impl Draft {
             span.kind.renormalize(casemapping);
         }
 
-        for nick in &mut self.removed {
+        for nick in &mut self.excluded {
             nick.renormalize(casemapping);
         }
     }
 
-    pub fn is_removed(&self, nick: &Nick) -> bool {
-        self.removed.contains(nick)
+    pub fn is_excluded(&self, nick: &Nick) -> bool {
+        self.excluded.contains(nick)
     }
 
     /// returns byte range of the changed text.
@@ -153,18 +181,8 @@ impl Draft {
         let mut spans = mem::take(&mut self.spans);
         spans.append(&mut self.held);
 
-        spans.retain_mut(|span| {
-            if span.range.end > old.start {
-                if span.range.start < old.end {
-                    return false;
-                }
-
-                span.range = span.range.start - old.end + new.end
-                    ..span.range.end - old.end + new.end;
-            }
-
-            true
-        });
+        spans.retain_mut(|span| reanchor(&mut span.range, &old, &new));
+        self.plain.retain_mut(|range| reanchor(range, &old, &new));
 
         // one scan of the text checks every span
         let nicks = spans
@@ -201,35 +219,38 @@ impl Draft {
             .spans
             .iter()
             .chain(&self.held)
-            .filter(|span| {
+            .map(|span| (&span.range, Some(&span.kind)))
+            .chain(self.plain.iter().map(|range| (range, None)))
+            .filter(|(range, _)| {
                 self.text
-                    .get(span.range.clone())
+                    .get((*range).clone())
                     .is_some_and(|text| !text.is_empty())
             })
             .collect::<Vec<_>>();
-        spans.sort_by_key(|span| span.range.start);
+        spans.sort_by_key(|(range, _)| range.start);
 
         let mut tokens = vec![];
         let mut offset = 0;
 
-        for span in spans {
-            if span.range.start < offset {
+        for (range, kind) in spans {
+            if range.start < offset {
                 continue;
             }
 
-            if span.range.start > offset {
+            if range.start > offset {
                 tokens.push(Token::Text(
-                    self.text[offset..span.range.start].to_string(),
+                    self.text[offset..range.start].to_string(),
                 ));
             }
 
-            let text = self.text[span.range.clone()].to_string();
+            let text = self.text[range.clone()].to_string();
 
-            tokens.push(match span.kind {
-                Kind::Mention(_) => Token::Mention { nickname: text },
+            tokens.push(match kind {
+                Some(Kind::Mention(_)) => Token::Mention { nickname: text },
+                None => Token::Plain { plain: text },
             });
 
-            offset = span.range.end;
+            offset = range.end;
         }
 
         if offset < self.text.len() {
@@ -257,11 +278,35 @@ impl Draft {
                         )),
                     });
                 }
+                Token::Plain { plain } => {
+                    let start = draft.text.len();
+                    draft.text.push_str(&plain);
+
+                    draft.plain.push(start..draft.text.len());
+                }
             }
         }
 
         draft
     }
+}
+
+// shifts `range` past an edit of `old` into `new`. false when the edit
+// touches it.
+fn reanchor(
+    range: &mut Range<usize>,
+    old: &Range<usize>,
+    new: &Range<usize>,
+) -> bool {
+    if range.end > old.start {
+        if range.start < old.end {
+            return false;
+        }
+
+        *range = range.start - old.end + new.end..range.end - old.end + new.end;
+    }
+
+    true
 }
 
 fn changed_region(
@@ -305,7 +350,7 @@ impl From<Serialized> for Draft {
     fn from(serialized: Serialized) -> Self {
         match serialized {
             Serialized::WithRemoved { tokens, removed } => Self {
-                removed: removed
+                excluded: removed
                     .into_iter()
                     .map(|nickname| {
                         Nick::from_string(
@@ -326,13 +371,13 @@ impl From<Draft> for Serialized {
     fn from(draft: Draft) -> Self {
         let tokens = draft.tokenize();
 
-        if draft.removed.is_empty() {
+        if draft.excluded.is_empty() {
             Serialized::Tokens(tokens)
         } else {
             Serialized::WithRemoved {
                 tokens,
                 removed: draft
-                    .removed
+                    .excluded
                     .iter()
                     .map(ToString::to_string)
                     .collect(),

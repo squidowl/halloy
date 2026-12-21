@@ -1954,10 +1954,10 @@ Which nicknames in a message become highlights.
 ```toml
 # Type: string
 # Values: "explicit", "implicit"
-# Default: "explicit"
+# Default: "implicit"
 
 [buffer.mentions]
-mode = "implicit"
+mode = "explicit"
 ```
 
 ### `show_bar`

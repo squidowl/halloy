@@ -25,6 +25,13 @@ pub struct Composer {
     casemapping: CaseMap,
     last_change_byte_range: Range<usize>,
     revision: u64,
+    undoable: Option<Undoable>,
+}
+
+#[derive(Debug, Clone)]
+struct Undoable {
+    range: Range<usize>,
+    cursor: usize,
 }
 
 impl Default for Composer {
@@ -55,6 +62,7 @@ impl Composer {
             draft,
             casemapping,
             revision: 0,
+            undoable: None,
         }
     }
 
@@ -129,23 +137,64 @@ impl Composer {
     }
 
     pub fn insert_mention(&mut self, nick: Nick) -> bool {
-        let Some(range) = completed_nick_range(
+        self.insert_mention_span(nick).is_some()
+    }
+
+    pub fn complete_mention(&mut self, nick: Nick) -> bool {
+        let Some(range) = self.insert_mention_span(nick) else {
+            return false;
+        };
+
+        self.undoable = Some(Undoable {
+            range,
+            cursor: self.cursor_offset(),
+        });
+
+        true
+    }
+
+    fn insert_mention_span(&mut self, nick: Nick) -> Option<Range<usize>> {
+        let range = completed_nick_range(
             &self.draft.text,
             self.last_change_byte_range.clone(),
             &nick,
             self.casemapping,
-        ) else {
-            return false;
-        };
+        )?;
 
-        self.draft.insert(Span {
-            range,
-            kind: Kind::Mention(nick),
-        })
+        self.draft
+            .insert(Span {
+                range: range.clone(),
+                kind: Kind::Mention(nick),
+            })
+            .then_some(range)
     }
 
-    pub fn remove_mention(&mut self, nick: &Nick) -> bool {
-        self.draft.remove_mentions(nick)
+    pub fn undo_mention(&mut self) -> bool {
+        if self.content.selection().is_some() {
+            return false;
+        }
+
+        self.undoable
+            .take()
+            .is_some_and(|undoable| self.draft.make_plain(undoable.range))
+    }
+
+    // nicknames typed after this are mentions again
+    pub fn remove_mention(
+        &mut self,
+        nick: &Nick,
+        message_starts: &[Option<usize>],
+        implicit: Option<Implicit<'_>>,
+    ) {
+        let ranges = self.mention_ranges(message_starts, implicit);
+
+        self.draft.remove_mentions(nick);
+
+        for (range, mentioned) in ranges {
+            if mentioned == *nick {
+                self.draft.make_plain(range);
+            }
+        }
     }
 
     pub fn restore_mention(&mut self, nick: &Nick) -> bool {
@@ -160,6 +209,46 @@ impl Composer {
         let mut by_line =
             vec![Vec::new(); input_lines(&self.draft.text).count()];
 
+        for (range, nick) in self.mention_ranges(message_starts, implicit) {
+            let line = self.draft.text[..range.start].matches('\n').count();
+
+            if !by_line[line].contains(&nick) {
+                by_line[line].push(nick);
+            }
+        }
+
+        by_line
+    }
+
+    // backspace at the end of a mention removes the mention before the text
+    pub fn make_plain_before_cursor(
+        &mut self,
+        message_starts: &[Option<usize>],
+        implicit: Option<Implicit<'_>>,
+    ) -> bool {
+        if self.content.selection().is_some() {
+            return false;
+        }
+
+        let cursor = self.cursor_offset();
+
+        let Some(range) = self
+            .mention_ranges(message_starts, implicit)
+            .into_iter()
+            .map(|(range, _)| range)
+            .find(|range| range.end == cursor)
+        else {
+            return false;
+        };
+
+        self.draft.make_plain(range)
+    }
+
+    fn mention_ranges(
+        &self,
+        message_starts: &[Option<usize>],
+        implicit: Option<Implicit<'_>>,
+    ) -> Vec<(Range<usize>, Nick)> {
         let mut line_start = 0;
         let message_starts = input_lines(&self.draft.text)
             .enumerate()
@@ -179,51 +268,52 @@ impl Composer {
             // a nickname inside a link is part of the link, not a mention
             let urls = message::find_urls(&self.draft.text);
 
-            let lookup = |nick: Nick| {
-                if self.draft.is_removed(&nick) {
-                    None
-                } else {
-                    (implicit.lookup)(nick)
-                }
-            };
-
             message::find_known_nicks(
                 &self.draft.text,
                 self.casemapping,
                 implicit.case_insensitive,
-                lookup,
+                implicit.lookup,
             )
             .into_iter()
             .filter(|(range, _)| {
-                !urls
-                    .iter()
-                    .any(|url| url.start < range.end && range.start < url.end)
+                !self.draft.is_plain(range)
+                    && !urls.iter().any(|url| {
+                        url.start < range.end && range.start < url.end
+                    })
             })
             .collect()
         });
 
-        for (range, nick) in self
-            .draft
-            .mentions()
+        self.draft
+            .explicit_mentions()
             .chain(implicit.iter().map(|(range, nick)| (range, nick)))
             .sorted_by_key(|(range, _)| range.start)
-        {
-            let line = self.draft.text[..range.start].matches('\n').count();
+            .filter(|(range, _)| {
+                let line = self.draft.text[..range.start].matches('\n').count();
 
-            let is_mentionable =
-                message_starts[line].is_some_and(|from| range.start >= from);
+                message_starts[line].is_some_and(|from| range.start >= from)
+            })
+            .map(|(range, nick)| (range.clone(), nick.clone()))
+            .collect()
+    }
 
-            if is_mentionable && !by_line[line].contains(nick) {
-                by_line[line].push(nick.clone());
-            }
-        }
-
-        by_line
+    fn cursor_offset(&self) -> usize {
+        byte_offset(&self.draft.text, self.content.cursor().position)
     }
 
     fn sync(&mut self) {
         let text = self.content.text();
         let cursor = byte_offset(&text, self.content.cursor().position);
+
+        // any edit or cursor move ends the undo
+        if text != self.draft.text
+            || self
+                .undoable
+                .as_ref()
+                .is_some_and(|undoable| undoable.cursor != cursor)
+        {
+            self.undoable = None;
+        }
 
         // most updates leave the text alone, so skip rescanning spans
         if text == self.draft.text {
@@ -365,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn implicit_mentions_stay_removed_until_completed() {
+    fn implicit_mentions_stay_removed_until_retyped() {
         let casemapping = CaseMap::default();
         let nick = |nick| Nick::from_str(nick, casemapping);
         let users = [nick("alice"), nick("bob")];
@@ -391,7 +481,11 @@ mod tests {
             [vec![], vec![]]
         );
 
-        composer.remove_mention(&nick("alice"));
+        composer.remove_mention(
+            &nick("alice"),
+            &whole_lines("alice and bob\nnot carol"),
+            Some(case_sensitive(&implicit)),
+        );
         assert_eq!(
             composer.mentions_by_line(
                 &whole_lines(composer.text()),
@@ -407,13 +501,12 @@ mod tests {
                 selection: None,
             },
         );
-        assert!(composer.insert_mention(nick("alice")));
         assert_eq!(
             composer.mentions_by_line(
                 &whole_lines(composer.text()),
                 Some(case_sensitive(&implicit))
             ),
-            [vec![nick("alice"), nick("bob")], vec![nick("alice")]]
+            [vec![nick("bob")], vec![nick("alice")]]
         );
     }
 

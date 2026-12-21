@@ -249,7 +249,7 @@ pub fn view<'a>(
     let our_nick = our_user.map(User::nickname);
 
     let mentions_by_line =
-        state.mentions_by_line(users, our_nick, can_send_mentions, config);
+        state.mentions_by_line(users, can_send_mentions, config);
 
     let max_lines = composer_max_lines(
         config.buffer.text_input.max_lines,
@@ -796,15 +796,13 @@ fn draft_bar<'a>(
 fn typed_nick_lookup<'a>(
     config: &'a Config,
     users: UserLookup<'a>,
-    our_nick: Option<Nick>,
     casemapping: CaseMap,
 ) -> impl Fn(Nick) -> Option<Nick> + 'a {
     move |nick: Nick| {
-        if our_nick.as_ref() == Some(&nick)
-            || config
-                .buffer
-                .nickname
-                .is_excluded_from_detection(&nick, casemapping)
+        if config
+            .buffer
+            .nickname
+            .is_excluded_from_detection(&nick, casemapping)
         {
             return None;
         }
@@ -840,11 +838,15 @@ fn mention_chip<'a>(
         button(
             container(
                 row![
+                    // shares the heading's line height so both baselines
+                    // round to the same pixel
                     text(nick.to_string())
                         .size(font_size)
-                        .line_height(1.0)
                         .style(move |_| text::Style { color: Some(color) }),
-                    crate::icon::cancel().size(font_size * 0.8),
+                    // lowercase letters sit below the middle of the line, so
+                    // the icon is lowered to match
+                    container(crate::icon::cancel().size(font_size * 0.8))
+                        .padding(padding::top(2)),
                 ]
                 .spacing(4)
                 .align_y(Alignment::Center),
@@ -852,7 +854,7 @@ fn mention_chip<'a>(
             .center_y(Length::Fill),
         )
         .on_press(Message::RemoveMention(nick))
-        .height(18)
+        .height(20)
         .padding([0, 5])
         .style(theme::button::ghost),
         Some("Remove highlight"),
@@ -1318,7 +1320,6 @@ impl State {
                     let mut line_mentions = self
                         .mentions_by_line(
                             user_lookup(buffer, clients),
-                            clients.nickname(buffer.as_server()),
                             clients.get_server_can_send_mentions(
                                 buffer.as_server(),
                             ),
@@ -1807,7 +1808,18 @@ impl State {
                 (self.focus(), None)
             }
             Message::RemoveMention(nick) => {
-                self.composer.remove_mention(&nick);
+                self.with_mention_context(
+                    buffer,
+                    clients,
+                    config,
+                    |composer, message_starts, implicit| {
+                        composer.remove_mention(
+                            &nick,
+                            message_starts,
+                            implicit,
+                        );
+                    },
+                );
                 self.record_draft(buffer, storage);
 
                 (self.focus(), None)
@@ -1852,6 +1864,27 @@ impl State {
                     && matches!(action, text_editor::Action::Click(_, _))
                 {
                     return (Task::none(), Some(Event::ExitFocus));
+                }
+
+                // the first backspace after completing removes the mention
+                if matches!(
+                    action,
+                    text_editor::Action::Edit(text_editor::Edit::Backspace)
+                ) && (self.composer.undo_mention()
+                    || self.with_mention_context(
+                        buffer,
+                        clients,
+                        config,
+                        Composer::make_plain_before_cursor,
+                    ))
+                {
+                    // closes a picker left open by tab cycling
+                    self.process_completion_and_notice(
+                        buffer, clients, storage, config,
+                    );
+                    self.record_draft(buffer, storage);
+
+                    return (Task::none(), None);
                 }
 
                 self.composer.perform(action.clone());
@@ -1921,10 +1954,47 @@ impl State {
                                 .completion
                                 .complete_emoji(&line, cursor.position.index);
 
+                            let mention = matches!(
+                                action,
+                                text_editor::Action::Edit(
+                                    text_editor::Edit::Insert(' ')
+                                )
+                            )
+                            .then(|| {
+                                completion::complete_typed_mention(
+                                    &line,
+                                    cursor.position.index,
+                                    clients.get_server_casemapping_or_default(
+                                        buffer.as_server(),
+                                    ),
+                                    users,
+                                    filters,
+                                    buffer.as_channel(),
+                                    buffer.as_server(),
+                                    clients.get_server_chantypes_or_default(
+                                        buffer.as_server(),
+                                    ),
+                                    config,
+                                )
+                            })
+                            .flatten();
+
                             self.set_notice(cursor.position.line);
 
                             if let Some(actions) = actions {
                                 self.composer.perform_all(actions);
+                            }
+
+                            if let Some((nick, actions)) = mention {
+                                self.composer.perform_all(actions);
+                                self.composer.complete_mention(nick);
+
+                                self.reparse_if_changed(
+                                    buffer, clients, config,
+                                );
+                                self.process_completion_and_notice(
+                                    buffer, clients, storage, config,
+                                );
                             }
                         }
 
@@ -2965,7 +3035,7 @@ impl State {
             return;
         }
 
-        self.composer.insert_mention(nick);
+        self.composer.complete_mention(nick);
     }
 
     /// nicknames each line of the draft mentions, in `users`
@@ -2975,7 +3045,6 @@ impl State {
     fn mentions_by_line(
         &self,
         users: UserLookup<'_>,
-        our_nick: Option<&Nick>,
         can_send_mentions: bool,
         config: &Config,
     ) -> Vec<Vec<Nick>> {
@@ -2985,10 +3054,45 @@ impl State {
             .map(|line| line.message_start)
             .collect::<Vec<_>>();
 
+        let lookup =
+            typed_nick_lookup(config, users, self.composer.casemapping());
+
+        let implicit = (!can_send_mentions
+            || config.buffer.mentions.mode == mentions::Mode::Implicit)
+            .then_some(composer::Implicit {
+                lookup: &lookup,
+                case_insensitive: !can_send_mentions,
+            });
+
+        self.composer.mentions_by_line(&message_starts, implicit)
+    }
+
+    // runs `f` with what the composer needs to find mentions in the draft
+    fn with_mention_context<T>(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+        f: impl FnOnce(
+            &mut Composer,
+            &[Option<usize>],
+            Option<composer::Implicit<'_>>,
+        ) -> T,
+    ) -> T {
+        self.reparse_if_changed(buffer, clients, config);
+
+        let message_starts = self
+            .parsed
+            .iter()
+            .map(|line| line.message_start)
+            .collect::<Vec<_>>();
+
+        let can_send_mentions =
+            clients.get_server_can_send_mentions(buffer.as_server());
+
         let lookup = typed_nick_lookup(
             config,
-            users,
-            our_nick.cloned(),
+            user_lookup(buffer, clients),
             self.composer.casemapping(),
         );
 
@@ -2999,7 +3103,7 @@ impl State {
                 case_insensitive: !can_send_mentions,
             });
 
-        self.composer.mentions_by_line(&message_starts, implicit)
+        f(&mut self.composer, &message_starts, implicit)
     }
 
     /// `mentions` along with the nickname being replied to
@@ -3023,7 +3127,7 @@ impl State {
             })
             .filter(|nick| {
                 Some(nick) != our_nick
-                    && !self.composer.draft().is_removed(nick)
+                    && !self.composer.draft().is_excluded(nick)
             })
     }
 

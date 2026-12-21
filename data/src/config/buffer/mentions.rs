@@ -20,6 +20,6 @@ impl Default for Mentions {
 #[serde(rename_all = "kebab-case")]
 pub enum Mode {
     #[default]
-    Explicit,
     Implicit,
+    Explicit,
 }
