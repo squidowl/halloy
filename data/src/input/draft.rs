@@ -14,8 +14,6 @@ pub struct Draft {
     /// spans whose text is intact but no longer separated by a word boundary.
     /// these are kept so they return once a separator is typed.
     held: Vec<Span>,
-    /// reply authors to leave unmentioned
-    excluded: Vec<Nick>,
 }
 
 /// a range of the text anchored to where it was inserted
@@ -55,8 +53,6 @@ struct Serialized {
         deserialize_with = "deserialize_facets"
     )]
     facets: Vec<Facet>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    excluded: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -86,7 +82,6 @@ impl Draft {
             text,
             spans,
             held: vec![],
-            excluded: vec![],
         }
     }
 
@@ -118,10 +113,6 @@ impl Draft {
     pub fn remove_mentions(&mut self, nick: &Nick) -> bool {
         let count = self.spans.len() + self.held.len();
 
-        if !self.excluded.contains(nick) {
-            self.excluded.push(nick.clone());
-        }
-
         let keep = |span: &Span| match &span.kind {
             Kind::Mention(mentioned) => mentioned != nick,
         };
@@ -139,26 +130,10 @@ impl Draft {
         self.spans.len() != count
     }
 
-    pub fn restore_mentions(&mut self, nick: &Nick) -> bool {
-        let count = self.excluded.len();
-
-        self.excluded.retain(|excluded| excluded != nick);
-
-        self.excluded.len() != count
-    }
-
     pub fn renormalize(&mut self, casemapping: isupport::CaseMap) {
         for span in self.spans.iter_mut().chain(&mut self.held) {
             span.kind.renormalize(casemapping);
         }
-
-        for nick in &mut self.excluded {
-            nick.renormalize(casemapping);
-        }
-    }
-
-    pub fn is_excluded(&self, nick: &Nick) -> bool {
-        self.excluded.contains(nick)
     }
 
     /// returns byte range of the changed text.
@@ -286,14 +261,6 @@ impl From<Serialized> for Draft {
             });
         }
 
-        draft.excluded = serialized
-            .excluded
-            .into_iter()
-            .map(|nickname| {
-                Nick::from_string(nickname, isupport::CaseMap::default())
-            })
-            .collect();
-
         draft
     }
 }
@@ -314,7 +281,6 @@ impl From<Draft> for Serialized {
 
         Self {
             facets,
-            excluded: draft.excluded.iter().map(ToString::to_string).collect(),
             text: draft.text,
         }
     }
@@ -342,16 +308,6 @@ mod tests {
             json,
             r#"{"text":"alice: hello","facets":[{"type":"mention","start":0,"end":5}]}"#
         );
-        assert_eq!(serde_json::from_str::<Draft>(&json).unwrap(), draft);
-
-        let mut draft = Draft::new("hi bob".to_string(), vec![]);
-        draft.remove_mentions(&Nick::from_str(
-            "bob",
-            isupport::CaseMap::default(),
-        ));
-
-        let json = serde_json::to_string(&draft).unwrap();
-        assert_eq!(json, r#"{"text":"hi bob","excluded":["bob"]}"#);
         assert_eq!(serde_json::from_str::<Draft>(&json).unwrap(), draft);
     }
 

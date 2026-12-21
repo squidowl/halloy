@@ -1761,13 +1761,12 @@ impl State {
                     id: msgid,
                     time,
                     nick: to_nick.to_string(),
+                    // a new reply mentions its author, even if removed before
+                    mention_author: true,
                 });
 
-                // a new reply mentions its author, even if removed before
-                if self.composer.restore_mention(&Nick::from_str(
-                    to_nick.as_str(),
-                    self.composer.casemapping(),
-                )) {
+                // a recalled message isn't the draft until it is edited
+                if self.selected_history.is_none() {
                     self.record_draft(buffer, storage);
                 }
 
@@ -1815,6 +1814,14 @@ impl State {
             }
             Message::RemoveMention(nick) => {
                 self.composer.remove_mention(&nick);
+
+                if let Some(reply) = &mut self.draft_reply
+                    && Nick::from_str(&reply.nick, self.composer.casemapping())
+                        == nick
+                {
+                    reply.mention_author = false;
+                }
+
                 self.record_draft(buffer, storage);
 
                 (self.focus(), None)
@@ -3109,13 +3116,11 @@ impl State {
     fn reply_mention(&self, our_nick: Option<&Nick>) -> Option<Nick> {
         self.draft_reply
             .as_ref()
+            .filter(|reply| reply.mention_author)
             .map(|reply| {
                 Nick::from_str(&reply.nick, self.composer.casemapping())
             })
-            .filter(|nick| {
-                Some(nick) != our_nick
-                    && !self.composer.draft().is_excluded(nick)
-            })
+            .filter(|nick| Some(nick) != our_nick)
     }
 
     pub fn clear_draft_reply(

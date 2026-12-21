@@ -163,9 +163,6 @@ impl Composer {
             self.casemapping,
         )?;
 
-        // inserting a removed nickname asks for it again
-        self.draft.restore_mentions(&nick);
-
         self.draft
             .insert(Span {
                 range: range.clone(),
@@ -235,10 +232,6 @@ impl Composer {
 
     pub fn remove_mention(&mut self, nick: &Nick) -> bool {
         self.draft.remove_mentions(nick)
-    }
-
-    pub fn restore_mention(&mut self, nick: &Nick) -> bool {
-        self.draft.restore_mentions(nick)
     }
 
     /// `search` also mentions every nickname in the text that it knows, in any

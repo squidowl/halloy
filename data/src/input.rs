@@ -355,6 +355,12 @@ pub struct DraftReply {
     pub id: message::Id,
     pub time: message::Time,
     pub nick: String,
+    #[serde(default = "default_true")]
+    pub mention_author: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Debug, Clone)]
