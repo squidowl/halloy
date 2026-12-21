@@ -90,8 +90,14 @@ impl ChannelDiscovery {
                 _ => (Task::none(), None),
             },
             Message::SearchQuery(query) => {
+                let task = if query != self.search_query {
+                    self.scroll_to_start()
+                } else {
+                    Task::none()
+                };
+
                 self.search_query = query;
-                (Task::none(), None)
+                (task, None)
             }
             Message::SelectServer(server) => {
                 self.server = Some(server.clone());
