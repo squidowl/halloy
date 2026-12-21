@@ -31,6 +31,7 @@ use crate::buffer::message_focus::{
 use crate::buffer::scroll_view::keyed::{self, keyed};
 use crate::buffer::scroll_view::{LayoutMessage, Message};
 use crate::widget::anchored_overlay::{self, anchored_overlay};
+use crate::widget::message_content::NickExclusion;
 use crate::widget::preview::preview_card_parts;
 use crate::widget::reaction_row::{has_visible_reactions, reaction_row};
 use crate::widget::user_display::UserDisplay;
@@ -805,12 +806,11 @@ impl<'a> ChannelQueryLayout<'a> {
                             self.config,
                             focused_component
                                 .and_then(FocusedComponent::fragment_index),
-                            Some(
-                                self.config
-                                    .buffer
-                                    .nickname
-                                    .exclude_set(self.casemapping),
-                            ),
+                            Some(NickExclusion::new(
+                                self.config,
+                                self.casemapping,
+                                &message.inner.mentions,
+                            )),
                         ),
                         redaction_message,
                         tooltip::Position::Top,
@@ -1419,13 +1419,11 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                     formatter.config,
                     focused_component
                         .and_then(FocusedComponent::fragment_index),
-                    Some(
-                        formatter
-                            .config
-                            .buffer
-                            .nickname
-                            .exclude_set(formatter.casemapping),
-                    ),
+                    Some(NickExclusion::new(
+                        formatter.config,
+                        formatter.casemapping,
+                        &message.inner.mentions,
+                    )),
                 );
 
                 let after_content = self
@@ -1777,6 +1775,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     reply_preview.time,
                     tooltip_nick,
                     reply_content,
+                    &reply_preview.mentions,
                     reply_hidden_urls,
                     in_reply_to.as_deref(),
                     reply_redaction.as_ref(),
@@ -1931,6 +1930,7 @@ impl<'a> ChannelQueryLayout<'a> {
         time: message::Time,
         nick: Option<Element<'a, Message>>,
         reply: &'a message::Content,
+        reply_mentions: &'a [Nick],
         hidden_urls: &'a HashSet<url::Url>,
         in_reply_to: Option<&'a message::ReplyPreview>,
         redaction: Option<&'a data::redaction::Redaction>,
@@ -2060,12 +2060,11 @@ impl<'a> ChannelQueryLayout<'a> {
                         }),
                         tooltip_nick.as_deref(),
                         self.config,
-                        Some(
-                            self.config
-                                .buffer
-                                .nickname
-                                .exclude_set(self.casemapping),
-                        ),
+                        Some(NickExclusion::new(
+                            self.config,
+                            self.casemapping,
+                            reply_mentions,
+                        )),
                     ),
                     true,
                 )

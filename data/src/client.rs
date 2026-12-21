@@ -761,6 +761,8 @@ impl Client {
             self.track_pending_joins(channels);
         }
 
+        self.apply_mentions_policy(&mut message);
+
         if matches!(priority, TokenPriority::User) {
             match &message.command {
                 Command::LIST(..) => {
@@ -894,7 +896,7 @@ impl Client {
         &mut self,
         buffer: &buffer::Upstream,
         command: Irc,
-        reply_id: Option<&message::Id>,
+        tags: message::ClientTags<'_>,
         reroute_rules: Option<&RerouteRules>,
         priority: TokenPriority,
     ) -> Vec<storage::Update> {
@@ -909,7 +911,7 @@ impl Client {
             return vec![];
         };
 
-        message_to_send.set_reply_to(reply_id);
+        message_to_send.set_client_tags(tags);
 
         let labeled_response_context =
             self.send(Some(buffer), message_to_send, priority);
@@ -919,12 +921,17 @@ impl Client {
                 .convert_command_to_messages(
                     buffer,
                     &command,
+                    // render the same as the echo will be
+                    self.can_send_mentions().then_some(tags.mentions),
                     reroute_rules,
                     labeled_response_context.as_ref(),
                 )
                 .into_iter()
                 .map(|mut message| {
-                    message.reply_to = reply_id.cloned();
+                    message.reply_to = tags.reply_to.cloned();
+                    if self.can_send_mentions() {
+                        message.mentions = tags.mentions.to_vec();
+                    }
 
                     storage::Update::Message(
                         Some(self.server.clone()),
@@ -981,7 +988,7 @@ impl Client {
         &mut self,
         buffer: &buffer::Upstream,
         commands: Vec<Irc>,
-        reply_id: Option<&message::Id>,
+        tags: message::ClientTags<'_>,
         reroute_rules: &RerouteRules,
         priority: TokenPriority,
     ) -> Option<storage::Update> {
@@ -1026,7 +1033,8 @@ impl Client {
             )
             .into();
 
-            opening_batch.set_reply_to(reply_id);
+            opening_batch.set_client_tags(tags);
+            self.apply_mentions_policy(&mut opening_batch);
 
             let labeled_response_context = self
                 .set_labeled_response_context(Some(buffer), &mut opening_batch);
@@ -1128,6 +1136,8 @@ impl Client {
                     self.convert_command_to_messages(
                         buffer,
                         command,
+                        // render the same as the echo will be
+                        self.can_send_mentions().then_some(tags.mentions),
                         Some(reroute_rules),
                         labeled_response_context.as_ref(),
                     )
@@ -1196,7 +1206,10 @@ impl Client {
                     batch_message
                 })
                 .map(|mut message| {
-                    message.reply_to = reply_id.cloned();
+                    message.reply_to = tags.reply_to.cloned();
+                    if self.can_send_mentions() {
+                        message.mentions = tags.mentions.to_vec();
+                    }
 
                     storage::Update::Message(
                         Some(self.server.clone()),
@@ -1318,13 +1331,16 @@ impl Client {
                 false
             };
 
-            let reply_id = message.reply_to.as_ref();
+            let tags = message::ClientTags {
+                reply_to: message.reply_to.as_ref(),
+                mentions: &message.mentions,
+            };
 
             if multiline {
                 self.send_multiline_batch_from_buffer(
                     buffer,
                     vec![command.clone()],
-                    reply_id,
+                    tags,
                     reroute_rules,
                     priority,
                 )
@@ -1336,7 +1352,7 @@ impl Client {
                 self.send_from_buffer(
                     buffer,
                     command.clone(),
-                    reply_id,
+                    tags,
                     Some(reroute_rules),
                     priority,
                 )
@@ -1350,6 +1366,7 @@ impl Client {
         &mut self,
         buffer: &buffer::Upstream,
         command: &Irc,
+        mentions: Option<&[Nick]>,
         reroute_rules: Option<&RerouteRules>,
         labeled_response_context: Option<&LabeledResponseContext>,
     ) -> Vec<message::Message> {
@@ -1388,6 +1405,7 @@ impl Client {
             .messages(
                 &user,
                 channel_users,
+                mentions,
                 &self.server,
                 self.chantypes(),
                 self.statusmsg(),
@@ -5537,6 +5555,39 @@ impl Client {
         self.capabilities.acknowledged(Capability::MessageTags)
             && (isupport::is_client_tag_allowed(&self.isupport, "draft/reply")
                 || isupport::is_client_tag_allowed(&self.isupport, "reply"))
+    }
+
+    fn can_send_mentions(&self) -> bool {
+        self.capabilities.acknowledged(Capability::MessageTags)
+            && isupport::is_client_tag_allowed(&self.isupport, "draft/mentions")
+    }
+
+    fn apply_mentions_policy(&self, message: &mut message::Encoded) {
+        if !self.can_send_mentions() {
+            message.remove_mentions();
+
+            return;
+        }
+
+        // +draft/mentions: Every PRIVMSG and NOTICE must carry the mentions
+        // tag, even if there are no mentions.  messages inside a batch inherit
+        // the tag from the opening BATCH instead.
+        let carries_mentions = match &message.command {
+            Command::PRIVMSG(..) | Command::NOTICE(..) => {
+                !message.tags.contains_key("batch")
+            }
+            Command::BATCH(reference, params) => {
+                reference.starts_with('+')
+                    && params
+                        .first()
+                        .is_some_and(|kind| kind == "draft/multiline")
+            }
+            _ => false,
+        };
+
+        if carries_mentions && !message.tags.contains_key("+draft/mentions") {
+            message.set_mentions(&[]);
+        }
     }
 
     fn can_redact(&self) -> bool {

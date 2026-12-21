@@ -2,6 +2,7 @@ use data::appearance::theme::{FontStyle, nickname_color};
 use data::config::buffer::nickname::ExcludeSet;
 use data::config::display::nickname::Metadata;
 use data::target::Query;
+use data::user::Nick;
 use data::{Config, Server, User, isupport, message, metadata, target};
 use iced::widget::text::Span;
 use iced::widget::{button, span};
@@ -27,6 +28,29 @@ pub fn opens_in_browser(
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct NickExclusion<'a> {
+    set: &'a ExcludeSet,
+    mentions: &'a [Nick],
+}
+
+impl<'a> NickExclusion<'a> {
+    pub fn new(
+        config: &'a Config,
+        casemapping: isupport::CaseMap,
+        mentions: &'a [Nick],
+    ) -> Self {
+        Self {
+            set: config.buffer.nickname.exclude_set(casemapping),
+            mentions,
+        }
+    }
+
+    fn excludes(&self, nick: &Nick) -> bool {
+        !self.mentions.contains(nick) && self.set.contains(nick)
+    }
+}
+
 pub fn message_content<'a, M: 'a + std::clone::Clone>(
     content: &'a message::Content,
     hidden_fragments: &[usize],
@@ -43,7 +67,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
     color_transformation: Option<impl Fn(Color) -> Color>,
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
-    exclude_from_detection: Option<&ExcludeSet>,
+    exclude_from_detection: Option<NickExclusion<'_>>,
 ) -> Element<'a, M> {
     message_content_impl::<(), M>(
         content,
@@ -86,7 +110,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
     focused_fragment_index: Option<usize>,
-    exclude_from_detection: Option<&ExcludeSet>,
+    exclude_from_detection: Option<NickExclusion<'_>>,
 ) -> Element<'a, M> {
     message_content_impl(
         content,
@@ -132,7 +156,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
     focused_fragment_index: Option<usize>,
-    exclude_from_detection: Option<&ExcludeSet>,
+    exclude_from_detection: Option<NickExclusion<'_>>,
 ) -> Element<'a, M> {
     let color_from_user = |user: &User| -> Color {
         if let Some(color) = config
@@ -287,7 +311,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                             }
                             data::message::Fragment::User(user, text) => {
                                 if exclude_from_detection.is_some_and(
-                                    |exclude| exclude.contains(user.nickname()),
+                                    |exclude| exclude.excludes(user.nickname()),
                                 ) {
                                     span(text)
                                         .font_maybe(
@@ -329,7 +353,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                 text,
                             ) => {
                                 if exclude_from_detection.is_some_and(
-                                    |exclude| exclude.contains(user.nickname()),
+                                    |exclude| exclude.excludes(user.nickname()),
                                 ) {
                                     span(text)
                                         .font_maybe(

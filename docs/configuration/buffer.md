@@ -1842,10 +1842,10 @@ This is useful for clients that don't support replies, as they may not otherwise
 ```toml
 # Type: bool
 # Values: true, false
-# Default: true
+# Default: false
 
 [buffer.reply]
-insert_nick = false
+insert_nick = true
 ```
 
 ### `highlight_hovered_message`
@@ -1938,4 +1938,37 @@ Maximum number of characters to show before truncating. Set to `0` to disable.
 
 [buffer.reply.tooltip]
 max_chars = 0
+```
+
+## `mentions`
+
+Customize how mentions are composed and displayed.
+
+### `mode`
+
+Which nicknames in a message become highlights.
+
+- `explicit`: only nicknames inserted explicitly by user interaction, like completion (<kbd>Tab</kbd> or `@`)
+- `implicit`: same as above, but also converts any words matching nicknames in the buffer to highlights (unless you explicitly remove them)
+
+```toml
+# Type: string
+# Values: "explicit", "implicit"
+# Default: "implicit"
+
+[buffer.mentions]
+mode = "explicit"
+```
+
+### `show_bar`
+
+Show the nicknames a message will mention in a bar above the text input.
+
+```toml
+# Type: bool
+# Values: true, false
+# Default: true
+
+[buffer.mentions]
+show_bar = false
 ```

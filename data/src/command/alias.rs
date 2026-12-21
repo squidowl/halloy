@@ -60,12 +60,7 @@ pub(super) fn expand(
     context: &Context<'_>,
     config: &Config,
 ) -> Result<Option<String>, Error> {
-    let Some(alias) = config
-        .buffer
-        .commands
-        .aliases
-        .get(&command.to_ascii_lowercase())
-    else {
+    let Some(alias) = lookup(command, config) else {
         return Ok(None);
     };
 
@@ -81,6 +76,15 @@ pub(super) fn expand(
     }
 
     Ok(Some(expand_alias(alias, raw_args, context)))
+}
+
+pub(super) fn lookup<'a>(command: &str, config: &'a Config) -> Option<&'a str> {
+    config
+        .buffer
+        .commands
+        .aliases
+        .get(&command.to_ascii_lowercase())
+        .map(String::as_str)
 }
 
 pub fn required_args(alias: &str) -> usize {

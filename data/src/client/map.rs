@@ -162,7 +162,7 @@ impl Map {
         &mut self,
         buffer: &buffer::Upstream,
         command: command::Irc,
-        reply_id: Option<&message::Id>,
+        tags: message::ClientTags<'_>,
         reroute_rules: Option<&RerouteRules>,
         priority: TokenPriority,
     ) -> Vec<storage::Update> {
@@ -171,7 +171,7 @@ impl Map {
                 client.send_from_buffer(
                     buffer,
                     command,
-                    reply_id,
+                    tags,
                     reroute_rules,
                     priority,
                 )
@@ -183,7 +183,7 @@ impl Map {
         &mut self,
         buffer: &buffer::Upstream,
         commands: Vec<command::Irc>,
-        reply_id: Option<&message::Id>,
+        tags: message::ClientTags<'_>,
         reroute_rules: &RerouteRules,
         priority: TokenPriority,
     ) -> Option<storage::Update> {
@@ -191,7 +191,7 @@ impl Map {
             client.send_multiline_batch_from_buffer(
                 buffer,
                 commands,
-                reply_id,
+                tags,
                 reroute_rules,
                 priority,
             )
@@ -642,6 +642,10 @@ impl Map {
 
     pub fn get_server_can_redact(&self, server: &Server) -> bool {
         self.client(server).is_some_and(Client::can_redact)
+    }
+
+    pub fn get_server_can_send_mentions(&self, server: &Server) -> bool {
+        self.client(server).is_some_and(Client::can_send_mentions)
     }
 
     pub fn get_server_can_send_replies(&self, server: &Server) -> bool {

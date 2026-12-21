@@ -11,6 +11,7 @@ use iced::{Color, Length, Size, Task};
 
 use super::context_menu::{self, Context, UrlContext, UserContext};
 use super::scroll_view;
+use crate::widget::message_content::NickExclusion;
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
     Element, message_content, selectable_rich_text, selectable_text,
@@ -362,7 +363,11 @@ pub fn message_row<'a>(
                 None,
                 config,
                 None,
-                Some(config.buffer.nickname.exclude_set(casemapping)),
+                Some(NickExclusion::new(
+                    config,
+                    casemapping,
+                    &message.mentions,
+                )),
             );
 
             Some(
@@ -422,7 +427,11 @@ pub fn message_row<'a>(
                 Option::<fn(Color) -> Color>::None,
                 None,
                 config,
-                Some(config.buffer.nickname.exclude_set(casemapping)),
+                Some(NickExclusion::new(
+                    config,
+                    casemapping,
+                    &message.mentions,
+                )),
             );
 
             Some(

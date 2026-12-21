@@ -3,7 +3,6 @@ use std::fmt;
 
 use data::buffer::{self, BuffersContext};
 pub use data::buffer::{Internal, Settings, Upstream};
-use data::config::buffer::text_input::Autocomplete;
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
@@ -955,8 +954,9 @@ impl Buffer {
     pub fn insert_user_to_input(
         &mut self,
         nick: Nick,
+        clients: &client::Map,
         storage: &mut storage::Manager,
-        autocomplete: &Autocomplete,
+        config: &Config,
     ) {
         match self {
             Buffer::Empty
@@ -970,20 +970,23 @@ impl Buffer {
             Buffer::Server(state) => state.input_view.insert_user(
                 nick,
                 state.buffer.clone(),
+                clients,
                 storage,
-                autocomplete,
+                config,
             ),
             Buffer::Channel(state) => state.input_view.insert_user(
                 nick,
                 state.buffer.clone(),
+                clients,
                 storage,
-                autocomplete,
+                config,
             ),
             Buffer::Query(state) => state.input_view.insert_user(
                 nick,
                 state.buffer.clone(),
+                clients,
                 storage,
-                autocomplete,
+                config,
             ),
         }
     }

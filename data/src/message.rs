@@ -82,13 +82,24 @@ const NICK_CHARS_HIGHLIGHT_RESTRICTED: &str = r#"\"()<>"#;
 
 static USER_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     RegexBuilder::new(concatcp!(
-        r#"(?i)(?<!\w)([^"#,
+        r#"(?i)(?<!\w)([^\s"#,
         NICK_CHARS_START_RESTRICTED,
         NICK_CHARS_HIGHLIGHT_RESTRICTED,
-        r#"][^"#,
+        r#"][^\s"#,
         NICK_CHARS_CONTAIN_RESTRICTED,
         NICK_CHARS_HIGHLIGHT_RESTRICTED,
         r#"]*)(?!\w)"#,
+    ))
+    .build()
+    .unwrap()
+});
+
+static NICK_DELIMITER_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    RegexBuilder::new(concatcp!(
+        r#"^[\s"#,
+        NICK_CHARS_CONTAIN_RESTRICTED,
+        NICK_CHARS_HIGHLIGHT_RESTRICTED,
+        "]",
     ))
     .build()
     .unwrap()
@@ -152,6 +163,13 @@ pub fn reroute_private_notice_target(
 #[derive(Debug, Clone)]
 pub struct Encoded(pub(crate) proto::Message);
 
+/// client tags an outgoing message carries from the input
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ClientTags<'a> {
+    pub reply_to: Option<&'a Id>,
+    pub mentions: &'a [Nick],
+}
+
 impl Encoded {
     pub fn user(&self, casemapping: isupport::CaseMap) -> Option<User> {
         let source = self.source.as_ref()?;
@@ -181,6 +199,63 @@ impl Encoded {
         if let Some(id) = reply_id {
             self.tags.insert("+reply".to_string(), id.to_string());
             self.tags.insert("+draft/reply".to_string(), id.to_string());
+        }
+    }
+
+    /// nicknames listed in the `+draft/mentions` client tag.
+    ///
+    /// returns `None` when tag is absent from message
+    /// (i.e. the sender does not support mentions).
+    pub fn mentions(
+        &self,
+        casemapping: isupport::CaseMap,
+    ) -> Option<Vec<Nick>> {
+        let value = self.tags.get("+draft/mentions")?;
+
+        let mut mentions: Vec<Nick> = vec![];
+
+        for mention in value.split(',') {
+            // mentions beginning with `$` are reserved; receivers MUST ignore them
+            if mention.starts_with('$') {
+                continue;
+            }
+
+            // `@` and any following text are reserved; receivers MUST remove
+            // them
+            let nick =
+                mention.split_once('@').map_or(mention, |(nick, _)| nick);
+
+            if nick.is_empty() {
+                continue;
+            }
+
+            let nick = Nick::from_str(nick, casemapping);
+
+            if !mentions.contains(&nick) {
+                mentions.push(nick);
+            }
+        }
+
+        Some(mentions)
+    }
+
+    pub fn set_mentions(&mut self, mentions: &[Nick]) {
+        self.tags.insert(
+            "+draft/mentions".to_string(),
+            mentions.iter().map(Nick::as_str).join(","),
+        );
+    }
+
+    pub fn remove_mentions(&mut self) {
+        self.tags.remove("+draft/mentions");
+    }
+
+    pub fn set_client_tags(&mut self, tags: ClientTags<'_>) {
+        self.set_reply_to(tags.reply_to);
+
+        // the client decides whether an empty tag goes out
+        if !tags.mentions.is_empty() {
+            self.set_mentions(tags.mentions);
         }
     }
 
@@ -406,6 +481,10 @@ pub struct Message {
     pub rerouted_from: Option<Target>,
     pub redaction: Option<Redaction>,
     pub reply_to: Option<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<Nick>,
+    #[serde(default)]
+    pub mentions_us: bool,
 }
 
 impl Message {
@@ -523,6 +602,7 @@ impl Message {
         let id = encoded.message_id();
         let reply_to = encoded.in_reply_to();
         let relayed_by = encoded.relayed_by(casemapping);
+        let mentions = encoded.mentions(casemapping).unwrap_or_default();
 
         let (source, target, rerouted_from) = source_and_target(
             &encoded,
@@ -550,7 +630,7 @@ impl Message {
             prefix,
         )?;
 
-        let message = Message {
+        let mut message = Message {
             history_id: history::Id::default(),
             time,
             direction: Direction::Received { is_echo },
@@ -564,9 +644,16 @@ impl Message {
             reactions: vec![],
             rerouted_from,
             redaction: None,
+            mentions,
+            mentions_us: false,
         };
 
         let highlight = if message.is_echo() { None } else { highlight };
+        // a highlight from the mentions tag alone leaves no highlight fragment
+        // in the content. nick highlights take precedence over matches
+        message.mentions_us =
+            matches!(highlight, Some(highlight::Kind::Nick { .. }))
+                && message.mentions.contains(our_nick);
 
         Some(message::MessageWithContext {
             inner: message,
@@ -604,6 +691,8 @@ impl Message {
             hidden_urls: HashSet::default(),
             reactions: vec![],
             rerouted_from: None,
+            mentions: vec![],
+            mentions_us: false,
             redaction: None,
         }
     }
@@ -634,6 +723,8 @@ impl Message {
                 hidden_urls: HashSet::default(),
                 reactions: vec![],
                 rerouted_from: None,
+                mentions: vec![],
+                mentions_us: false,
                 redaction: None,
             },
             highlight: None,
@@ -670,6 +761,8 @@ impl Message {
                 hidden_urls: HashSet::default(),
                 reactions: vec![],
                 rerouted_from: None,
+                mentions: vec![],
+                mentions_us: false,
                 redaction: None,
             },
             highlight: None,
@@ -698,6 +791,8 @@ impl Message {
             hidden_urls: HashSet::default(),
             reactions: vec![],
             rerouted_from: None,
+            mentions: vec![],
+            mentions_us: false,
             redaction: None,
         };
 
@@ -779,6 +874,8 @@ impl Message {
             hidden_urls: HashSet::default(),
             reactions: vec![],
             rerouted_from: None,
+            mentions: vec![],
+            mentions_us: false,
             redaction: None,
         }
     }
@@ -794,6 +891,10 @@ impl Message {
 
         if let Some(relayed_by) = &mut self.relayed_by {
             relayed_by.renormalize(casemapping);
+        }
+
+        for nick in &mut self.mentions {
+            nick.renormalize(casemapping);
         }
 
         if let Content::Fragments(fragments) = &mut self.content {
@@ -836,7 +937,9 @@ impl Message {
 
     pub fn triggers_highlight(&self) -> bool {
         if !self.is_ours() {
-            if let Content::Fragments(fragments) = &self.content
+            if self.mentions_us {
+                true
+            } else if let Content::Fragments(fragments) = &self.content
                 && fragments.iter().any(|fragment| {
                     matches!(
                         fragment,
@@ -1238,6 +1341,8 @@ pub fn condense(
             hidden_urls: HashSet::default(),
             reactions: vec![],
             rerouted_from: None,
+            mentions: vec![],
+            mentions_us: false,
             redaction: None,
         };
 
@@ -1846,6 +1951,74 @@ fn condense_associated_fragments(
         .collect()
 }
 
+pub fn find_nicks(
+    text: &str,
+    nicks: &[Nick],
+    casemapping: isupport::CaseMap,
+) -> Vec<(std::ops::Range<usize>, Nick)> {
+    nick_matches(text, casemapping, |nick| {
+        nicks.iter().find(|candidate| **candidate == nick).cloned()
+    })
+}
+
+pub fn find_urls(text: &str) -> Vec<std::ops::Range<usize>> {
+    URL_REGEX
+        .find_iter(text)
+        .filter_map(Result::ok)
+        .map(|url| url.range())
+        .collect()
+}
+
+/// finds where `text` spelled exactly like `lookup`
+pub fn find_known_nicks(
+    text: &str,
+    casemapping: isupport::CaseMap,
+    case_insensitive: bool,
+    mut lookup: impl FnMut(Nick) -> Option<Nick>,
+) -> Vec<(std::ops::Range<usize>, Nick)> {
+    nick_matches(text, casemapping, |typed| {
+        lookup(typed.clone()).filter(|found| {
+            case_insensitive || found.as_str() == typed.as_str()
+        })
+    })
+}
+
+fn nick_matches<T>(
+    text: &str,
+    casemapping: isupport::CaseMap,
+    mut lookup: impl FnMut(Nick) -> Option<T>,
+) -> Vec<(std::ops::Range<usize>, T)> {
+    USER_REGEX
+        .find_iter(text)
+        .filter_map(Result::ok)
+        .filter(|re_match| {
+            // attempting to skip matching of abbreviations
+            // skip if preceded by period: `.<match>`
+            if re_match.start() > 0 && text[..re_match.start()].ends_with('.') {
+                return false;
+            }
+            // skip if followed by period and a nickname character: `<match>.<nick char>`
+            if let Some(after) = text[re_match.end()..].strip_prefix('.')
+                && !after.is_empty()
+                && !NICK_DELIMITER_REGEX.is_match(after).unwrap_or(true)
+            {
+                return false;
+            }
+            true
+        })
+        .filter_map(|re_match| {
+            let (matching, _) = filter_trailing_punctuation(re_match, text);
+            // extend filtering to strip possessives
+            let matching = matching.strip_suffix("'s").unwrap_or(matching);
+
+            let start = re_match.start();
+
+            lookup(Nick::from_str(matching, casemapping))
+                .map(|found| (start..start + matching.len(), found))
+        })
+        .collect()
+}
+
 pub fn plain(text: String) -> Content {
     Content::Plain(text)
 }
@@ -1853,7 +2026,7 @@ pub fn plain(text: String) -> Content {
 pub fn parse_fragments_with_highlights(
     text: String,
     message_user: Option<&User>,
-    channel_users: Option<&ChannelUsers>,
+    users: UserLookup<'_>,
     target: &target::Target,
     our_nick: &Nick,
     highlights: &Highlights,
@@ -1862,6 +2035,7 @@ pub fn parse_fragments_with_highlights(
 ) -> (Content, Option<highlight::Kind>) {
     let mut highlight_kind = None;
     let mut sounds = HashSet::new();
+    let mentions = users.mentions();
 
     let target_included = highlights.nickname.is_target_included(
         message_user,
@@ -1870,28 +2044,43 @@ pub fn parse_fragments_with_highlights(
         casemapping,
     );
 
-    let is_our_nick = |user: &User, raw: &str| {
-        (highlights.nickname.case_insensitive && user.nickname() == our_nick)
-            || raw == our_nick.as_str()
+    let is_our_nick = |user: &User, raw: &str| match mentions {
+        // the sender declared which users are mentioned, so only highlight our
+        // nick if it is listed
+        Some(mentions) => {
+            user.nickname() == our_nick && mentions.contains(our_nick)
+        }
+        // no mentions tag, fall back to searching the text for our nick
+        None => {
+            (highlights.nickname.case_insensitive
+                && user.nickname() == our_nick)
+                || raw == our_nick.as_str()
+        }
     };
 
-    let mut fragments = parse_fragments_with_users_inner(
-        text,
-        UserLookup::Channel(channel_users),
-        casemapping,
-    )
-    .map(|fragment| match fragment {
-        Fragment::User(user, raw)
-            if target_included && is_our_nick(&user, &raw) =>
-        {
-            highlight_kind.get_or_insert_with(|| highlight::Kind::Nick {
-                sounds: Vec::new(),
-            });
-            Fragment::HighlightNick(user, raw)
-        }
-        fragment => fragment,
-    })
-    .collect::<Vec<_>>();
+    let mut fragments =
+        parse_fragments_with_users_inner(text, users, casemapping)
+            .map(|fragment| match fragment {
+                Fragment::User(user, raw)
+                    if target_included && is_our_nick(&user, &raw) =>
+                {
+                    highlight_kind.get_or_insert_with(|| {
+                        highlight::Kind::Nick { sounds: Vec::new() }
+                    });
+                    Fragment::HighlightNick(user, raw)
+                }
+                fragment => fragment,
+            })
+            .collect::<Vec<_>>();
+
+    // the sender listed us as mentioned, even if our nick isn't in the text
+    if target_included
+        && mentions.is_some_and(|mentions| mentions.contains(our_nick))
+    {
+        highlight_kind.get_or_insert_with(|| highlight::Kind::Nick {
+            sounds: Vec::new(),
+        });
+    }
 
     for m in highlights.matches.iter().filter(|m| {
         m.is_target_included(
@@ -1941,9 +2130,108 @@ pub fn parse_fragments_with_highlights(
     (content_from_fragments(fragments), highlight_kind)
 }
 
-enum UserLookup<'a> {
+/// how nicknames in text resolve to users
+#[derive(Clone, Copy)]
+pub struct UserLookup<'a> {
+    users: Users<'a>,
+    mentions: Option<&'a [Nick]>,
+    actor: Option<&'a User>,
+}
+
+#[derive(Clone, Copy)]
+enum Users<'a> {
     User(&'a User),
+    Query(&'a target::Query),
     Channel(Option<&'a ChannelUsers>),
+}
+
+impl Users<'_> {
+    fn is_empty(self) -> bool {
+        match self {
+            Users::Channel(channel_users) => {
+                channel_users.is_none_or(ChannelUsers::is_empty)
+            }
+            Users::User(_) | Users::Query(_) => false,
+        }
+    }
+
+    fn get(self, nick: &Nick) -> Option<User> {
+        match self {
+            Users::Channel(channel_users) => {
+                channel_users?.get_by_nick(nick).cloned()
+            }
+            Users::User(user) => {
+                (user.nickname() == nick).then(|| user.clone())
+            }
+            Users::Query(query) => {
+                let query = Nick::from(query);
+
+                (query == *nick).then(|| User::from(query))
+            }
+        }
+    }
+}
+
+impl<'a> UserLookup<'a> {
+    fn from_users(users: Users<'a>) -> Self {
+        Self {
+            users,
+            mentions: None,
+            actor: None,
+        }
+    }
+
+    pub fn channel(channel_users: Option<&'a ChannelUsers>) -> Self {
+        Self::from_users(Users::Channel(channel_users))
+    }
+
+    pub fn query(query: &'a target::Query) -> Self {
+        Self::from_users(Users::Query(query))
+    }
+
+    pub fn user(user: &'a User) -> Self {
+        Self::from_users(Users::User(user))
+    }
+
+    pub fn restrict_to_mentions(self, mentions: Option<&'a [Nick]>) -> Self {
+        Self { mentions, ..self }
+    }
+
+    pub fn with_actor(self, actor: &'a User) -> Self {
+        Self {
+            actor: Some(actor),
+            ..self
+        }
+    }
+
+    fn mentions(self) -> Option<&'a [Nick]> {
+        self.mentions
+    }
+
+    fn has_users(self) -> bool {
+        self.actor.is_some()
+            || match self.mentions {
+                Some(mentions) => !mentions.is_empty(),
+                None => !self.users.is_empty(),
+            }
+    }
+
+    pub fn get(self, nick: Nick) -> Option<User> {
+        if let Some(actor) = self.actor
+            && *actor.nickname() == nick
+        {
+            return Some(actor.clone());
+        }
+
+        match self.mentions {
+            None => self.users.get(&nick),
+            Some(mentions) => mentions.contains(&nick).then(|| {
+                // the tag records who the sender meant, since user may have
+                // since left
+                self.users.get(&nick).unwrap_or_else(|| User::from(nick))
+            }),
+        }
+    }
 }
 
 pub fn parse_fragments_with_user(
@@ -1953,7 +2241,7 @@ pub fn parse_fragments_with_user(
 ) -> Content {
     let fragments = parse_fragments_with_users_inner(
         text,
-        UserLookup::User(user),
+        UserLookup::user(user),
         casemapping,
     )
     .collect();
@@ -1963,15 +2251,11 @@ pub fn parse_fragments_with_user(
 
 pub fn parse_fragments_with_users(
     text: String,
-    channel_users: Option<&ChannelUsers>,
+    users: UserLookup<'_>,
     casemapping: isupport::CaseMap,
 ) -> Content {
-    let fragments = parse_fragments_with_users_inner(
-        text,
-        UserLookup::Channel(channel_users),
-        casemapping,
-    )
-    .collect();
+    let fragments =
+        parse_fragments_with_users_inner(text, users, casemapping).collect();
 
     content_from_fragments(fragments)
 }
@@ -1995,69 +2279,28 @@ fn parse_fragments_with_users_inner(
     users: UserLookup<'_>,
     casemapping: isupport::CaseMap,
 ) -> impl Iterator<Item = Fragment> + use<'_> {
-    let has_users = match users {
-        UserLookup::Channel(channel_users) => {
-            channel_users.is_some_and(|users| !users.is_empty())
-        }
-        UserLookup::User(_) => true,
-    };
+    let has_users = users.has_users();
 
-    parse_fragments_inner(text).flat_map(move |fragment| {
-        match fragment {
-            Fragment::Text(text) if !has_users => {
-                Either::Right(iter::once(Fragment::Text(text)))
+    parse_fragments_inner(text).flat_map(move |fragment| match fragment {
+        Fragment::Text(text) if has_users => {
+            let matches =
+                nick_matches(&text, casemapping, |nick| users.get(nick));
+
+            let mut fragments = Vec::with_capacity(matches.len() * 2 + 1);
+            let mut i = 0;
+
+            for (range, user) in matches {
+                merge_text_fragment(&mut fragments, &text[i..range.start]);
+                fragments
+                    .push(Fragment::User(user, text[range.clone()].to_owned()));
+                i = range.end;
             }
-            Fragment::Text(text) => Either::Left(
-                parse_regex_fragments(
-                    &USER_REGEX,
-                    text,
-                    |text| {
-                        let nick = Nick::from_str(text, casemapping);
-                        let user = match users {
-                            UserLookup::Channel(channel_users) => {
-                                channel_users?.get_by_nick(&nick)
-                            }
-                            UserLookup::User(user) => {
-                                (*user.nickname() == nick).then_some(user)
-                            }
-                        }?;
-                        Some(Fragment::User(user.clone(), text.to_owned()))
-                    },
-                    |(re_match, text)| {
-                        // attempting to skip matching of abbreviations
-                        // skip if preceded by period: `.<match>`
-                        if re_match.start() > 0
-                            && text[..re_match.start()].ends_with('.')
-                        {
-                            return true;
-                        }
-                        // skip if followed by period and non-period/whitespace: `<match>.[^\S\.]`
-                        if text[re_match.end()..].starts_with('.')
-                            && text[re_match.end() + 1..]
-                                .chars()
-                                .next()
-                                .is_some_and(|c| !c.is_whitespace() && c != '.')
-                        {
-                            return true;
-                        }
-                        false
-                    },
-                    false,
-                    |matching: &str| {
-                        // extend filtering to strip possessives
-                        if let Some(stripped_matching) =
-                            matching.strip_suffix("'s")
-                        {
-                            Some((stripped_matching, Some("'s")))
-                        } else {
-                            Some((matching, None))
-                        }
-                    },
-                )
-                .into_iter(),
-            ),
-            fragment => Either::Right(iter::once(fragment)),
+
+            merge_text_fragment(&mut fragments, &text[i..]);
+
+            Either::Left(fragments.into_iter())
         }
+        fragment => Either::Right(iter::once(fragment)),
     })
 }
 
@@ -3228,7 +3471,7 @@ fn content<'a>(
                 Some((
                     parse_fragments_with_users(
                         format!("{} sets mode {modes}{args}", user.nickname()),
-                        channel_users,
+                        UserLookup::channel(channel_users),
                         casemapping,
                     ),
                     None,
@@ -3260,7 +3503,7 @@ fn content<'a>(
                             "{} sets {target} mode {modes}{args}",
                             raw_user.nickname()
                         ),
-                        Some(&channel_users),
+                        UserLookup::channel(Some(&channel_users)),
                         casemapping,
                     ),
                     None,
@@ -3280,6 +3523,8 @@ fn content<'a>(
             let channel_users =
                 message_target.as_channel().and_then(channel_users);
 
+            let mentions = message.mentions(casemapping);
+
             // Check if a synthetic action message
 
             if let Some(user) = user.as_ref()
@@ -3289,6 +3534,7 @@ fn content<'a>(
                     channel_users,
                     &target,
                     our_nick,
+                    mentions.as_deref(),
                     &config.highlights,
                     server,
                     casemapping,
@@ -3324,7 +3570,8 @@ fn content<'a>(
                 Some((
                     parse_fragments_with_users(
                         text.clone(),
-                        channel_users,
+                        UserLookup::channel(channel_users)
+                            .restrict_to_mentions(mentions.as_deref()),
                         casemapping,
                     ),
                     None,
@@ -3333,7 +3580,8 @@ fn content<'a>(
                 Some(parse_fragments_with_highlights(
                     text.clone(),
                     user.as_ref(),
-                    channel_users,
+                    UserLookup::channel(channel_users)
+                        .restrict_to_mentions(mentions.as_deref()),
                     &target,
                     our_nick,
                     &config.highlights,
@@ -3599,7 +3847,7 @@ fn content<'a>(
                             format!("Monitored {targets}")
                         }
                     },
-                    Some(&target_users),
+                    UserLookup::channel(Some(&target_users)),
                     casemapping,
                 ),
                 None,
@@ -3814,6 +4062,7 @@ fn parse_action(
     channel_users: Option<&ChannelUsers>,
     target: &target::Target,
     our_nick: &Nick,
+    mentions: Option<&[Nick]>,
     highlights: &Highlights,
     server: &Server,
     casemapping: isupport::CaseMap,
@@ -3826,7 +4075,13 @@ fn parse_action(
 
     if user.nickname() == our_nick {
         Some((
-            action_text(user, query.params, channel_users, casemapping),
+            action_text(
+                user,
+                query.params,
+                channel_users,
+                mentions,
+                casemapping,
+            ),
             None,
         ))
     } else {
@@ -3836,6 +4091,7 @@ fn parse_action(
             channel_users,
             target,
             our_nick,
+            mentions,
             highlights,
             server,
             casemapping,
@@ -3847,6 +4103,7 @@ pub fn action_text(
     user: &User,
     action: Option<&str>,
     channel_users: Option<&ChannelUsers>,
+    mentions: Option<&[Nick]>,
     casemapping: isupport::CaseMap,
 ) -> Content {
     let text = if let Some(action) = action {
@@ -3855,7 +4112,13 @@ pub fn action_text(
         user.nickname().to_string()
     };
 
-    parse_fragments_with_users(text, channel_users, casemapping)
+    parse_fragments_with_users(
+        text,
+        UserLookup::channel(channel_users)
+            .restrict_to_mentions(mentions)
+            .with_actor(user),
+        casemapping,
+    )
 }
 
 pub fn action_text_with_highlights(
@@ -3864,6 +4127,7 @@ pub fn action_text_with_highlights(
     channel_users: Option<&ChannelUsers>,
     target: &target::Target,
     our_nick: &Nick,
+    mentions: Option<&[Nick]>,
     highlights: &Highlights,
     server: &Server,
     casemapping: isupport::CaseMap,
@@ -3877,7 +4141,9 @@ pub fn action_text_with_highlights(
     parse_fragments_with_highlights(
         text,
         Some(user),
-        channel_users,
+        UserLookup::channel(channel_users)
+            .restrict_to_mentions(mentions)
+            .with_actor(user),
         target,
         our_nick,
         highlights,
@@ -3905,7 +4171,7 @@ fn invite_text(
                 inviter.as_str(),
             )
         },
-        Some(&[inviter, invitee].into_iter().collect()),
+        UserLookup::channel(Some(&[inviter, invitee].into_iter().collect())),
         casemapping,
     )
 }
@@ -3943,7 +4209,7 @@ fn kick_text(
                 kicker.nickname()
             )
         },
-        Some(&[kicker, victim].into_iter().collect()),
+        UserLookup::channel(Some(&[kicker, victim].into_iter().collect())),
         casemapping,
     )
 }
@@ -3966,7 +4232,9 @@ pub fn nickname_text(
     } else {
         parse_fragments_with_users(
             format!("{old_nick} is now known as {new_nick}"),
-            Some(&[old_user.clone(), new_user].into_iter().collect()),
+            UserLookup::channel(Some(
+                &[old_user.clone(), new_user].into_iter().collect(),
+            )),
             casemapping,
         )
     }
@@ -4148,7 +4416,7 @@ mod tests {
     use hashbrown::HashSet;
 
     use super::{
-        parse_fragments, parse_fragments_with_highlights,
+        UserLookup, parse_fragments, parse_fragments_with_highlights,
         parse_fragments_with_users,
     };
     use crate::config::Highlights;
@@ -4214,6 +4482,8 @@ mod tests {
                     hidden_urls: HashSet::default(),
                     reactions: vec![],
                     rerouted_from: None,
+                    mentions: vec![],
+                    mentions_us: false,
                     redaction: None,
                 })
             })
@@ -4884,7 +5154,7 @@ mod tests {
         for ((text, channel_users), expected) in tests {
             if let Content::Fragments(actual) = parse_fragments_with_users(
                 text.clone(),
-                Some(&channel_users),
+                UserLookup::channel(Some(&channel_users)),
                 casemapping,
             ) {
                 assert_eq!(expected, actual);
@@ -4997,7 +5267,7 @@ mod tests {
                 parse_fragments_with_highlights(
                     text.clone(),
                     Some(&user),
-                    Some(&channel_users),
+                    UserLookup::channel(Some(&channel_users)),
                     &target,
                     &our_nick,
                     highlights,
@@ -5012,6 +5282,147 @@ mod tests {
                 panic!("expected fragments with highlighting from {text}");
             }
         }
+    }
+
+    #[test]
+    fn mentions_tag_parsing() {
+        use irc::proto;
+
+        use crate::message::Encoded;
+
+        let casemapping = isupport::CaseMap::default();
+
+        let mentions = |irc_message: &str| {
+            Encoded::from(proto::parse::message(irc_message).unwrap())
+                .mentions(casemapping)
+                .map(|mentions| {
+                    mentions
+                        .iter()
+                        .map(|nick| nick.as_str().to_owned())
+                        .collect::<Vec<_>>()
+                })
+        };
+
+        assert_eq!(mentions(":dan!d@h PRIVMSG #chan :hi\r\n"), None);
+        assert_eq!(
+            mentions("@+draft/mentions :dan!d@h PRIVMSG #chan :hi\r\n"),
+            Some(vec![])
+        );
+        assert_eq!(
+            mentions(
+                "@+draft/mentions=alice,carol :dan!d@h PRIVMSG #chan :hi\r\n"
+            ),
+            Some(vec!["alice".to_owned(), "carol".to_owned()])
+        );
+        // repeated nicks (under casemapping) are a single mention, `@...` is
+        // stripped, and `$...` is ignored
+        assert_eq!(
+            mentions(
+                "@+draft/mentions=alice,ALICE,bob@future,$reserved :dan!d@h PRIVMSG #chan :hi\r\n"
+            ),
+            Some(vec!["alice".to_owned(), "bob".to_owned()])
+        );
+    }
+
+    #[test]
+    fn mentions_tag_controls_nick_rendering() {
+        let server = Server {
+            name: "Test Server".into(),
+            network: None,
+        };
+
+        // nicks rendered as users (including highlighted ones)
+        let users =
+            |irc_message: &str| match message_with_context_from_irc_message(
+                irc_message,
+                &server,
+            )
+            .inner
+            .content
+            {
+                Content::Fragments(fragments) => fragments
+                    .into_iter()
+                    .filter_map(|fragment| match fragment {
+                        Fragment::User(_, raw)
+                        | Fragment::HighlightNick(_, raw) => Some(raw),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+                _ => vec![],
+            };
+
+        // our own echo without mentions is plain text
+        assert!(
+            users("@+draft/mentions :our_nick!u@h PRIVMSG #chan :dan test\r\n")
+                .is_empty()
+        );
+        // only mentioned nicks are rendered as nicks
+        assert_eq!(
+            users(
+                "@+draft/mentions=dan :our_nick!u@h PRIVMSG #chan :dan and chat\r\n"
+            ),
+            ["dan"]
+        );
+        assert_eq!(
+            users(
+                "@+draft/mentions=chat :dan!d@h PRIVMSG #chan :chat and our_nick\r\n"
+            ),
+            ["chat"]
+        );
+        // actions keep the sender's nick, but other nicks need a mention
+        assert_eq!(
+            users(
+                "@+draft/mentions :dan!d@h PRIVMSG #chan :\u{1}ACTION waves at chat\u{1}\r\n"
+            ),
+            ["dan"]
+        );
+    }
+
+    #[test]
+    fn mentions_tag_controls_nick_highlight() {
+        let server = Server {
+            name: "Test Server".into(),
+            network: None,
+        };
+
+        let highlighted = |irc_message: &str| {
+            message_with_context_from_irc_message(irc_message, &server)
+                .highlight
+                .is_some()
+        };
+
+        // no tag: fall back to searching the text
+        assert!(highlighted(
+            ":dan!d@localhost PRIVMSG #chan :our_nick: hello\r\n"
+        ));
+        // tag lists us
+        assert!(highlighted(
+            "@+draft/mentions=OUR_NICK :dan!d@localhost PRIVMSG #chan :our_nick: hello\r\n"
+        ));
+        // tag present without us: talking about us, not to us
+        assert!(!highlighted(
+            "@+draft/mentions=chat :dan!d@localhost PRIVMSG #chan :chat: ask our_nick\r\n"
+        ));
+        // actions respect the tag too
+        assert!(!highlighted(
+            "@+draft/mentions :dan!d@localhost PRIVMSG #chan :\u{1}ACTION waves at our_nick\u{1}\r\n"
+        ));
+        assert!(highlighted(
+            "@+draft/mentions=our_nick :dan!d@localhost PRIVMSG #chan :\u{1}ACTION waves at our_nick\u{1}\r\n"
+        ));
+        // a reply that lists us without repeating our nick
+        assert!(
+            message_with_context_from_irc_message(
+                "@+draft/reply=123;+draft/mentions=our_nick :dan!d@h PRIVMSG #chan :sounds good\r\n",
+                &server,
+            )
+            .inner
+            .triggers_highlight()
+        );
+        // our own echo never highlights us
+        assert!(!highlighted(
+            "@+draft/mentions=our_nick :our_nick!u@h PRIVMSG #chan :note to self\r\n"
+        ));
     }
 
     pub fn message_with_context_from_irc_message(
