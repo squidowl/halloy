@@ -14,8 +14,8 @@ use data::{
 use iced::Length::Shrink;
 use iced::widget::text::{Ellipsis, LineHeight, Wrapping};
 use iced::widget::{
-    Column, Row, Scrollable, Space, button, column, container, pane_grid, row,
-    rule, scrollable, space, stack,
+    Column, Row, Scrollable, Space, button, column, container, mouse_area,
+    pane_grid, row, rule, scrollable, space, stack,
 };
 use iced::{
     Alignment, Border, ContentFit, Length, Padding, Task, mouse, padding,
@@ -1902,6 +1902,19 @@ fn upstream_buffer_button<'a>(
             .into()
     } else {
         base.into()
+    };
+
+    // Middle-click closes channels and queries, matching the "Close channel"
+    // / "Close query" context menu entry
+    let base: Element<'a, Message> = if matches!(
+        buffer,
+        buffer::Upstream::Channel(_, _) | buffer::Upstream::Query(_, _)
+    ) {
+        mouse_area(base)
+            .on_middle_press(Message::Leave((*buffer).clone()))
+            .into()
+    } else {
+        base
     };
 
     upstream_buffer_context_menu(
