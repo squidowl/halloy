@@ -22,15 +22,8 @@ pub struct Composer {
     casemapping: CaseMap,
     last_change_byte_range: Range<usize>,
     revision: u64,
-    undoable: Option<Undoable>,
     /// the text as `add_typed_mentions` last saw it
     searched: String,
-}
-
-#[derive(Debug, Clone)]
-struct Undoable {
-    range: Range<usize>,
-    cursor: usize,
 }
 
 impl Default for Composer {
@@ -63,7 +56,6 @@ impl Composer {
             draft,
             casemapping,
             revision: 0,
-            undoable: None,
             searched,
         }
     }
@@ -139,45 +131,18 @@ impl Composer {
     }
 
     pub fn insert_mention(&mut self, nick: Nick) -> bool {
-        self.insert_mention_span(nick).is_some()
-    }
-
-    pub fn complete_mention(&mut self, nick: Nick) -> bool {
-        let Some(range) = self.insert_mention_span(nick) else {
-            return false;
-        };
-
-        self.undoable = Some(Undoable {
-            range,
-            cursor: self.cursor_offset(),
-        });
-
-        true
-    }
-
-    fn insert_mention_span(&mut self, nick: Nick) -> Option<Range<usize>> {
-        let range = completed_nick_range(
+        let Some(range) = completed_nick_range(
             &self.draft.text,
             self.last_change_byte_range.clone(),
             &nick,
             self.casemapping,
-        )?;
-
-        self.draft
-            .insert(Span {
-                range: range.clone(),
-                kind: Kind::Mention(nick),
-            })
-            .then_some(range)
-    }
-
-    pub fn undo_mention(&mut self) -> bool {
-        if self.content.selection().is_some() {
+        ) else {
             return false;
-        }
+        };
 
-        self.undoable.take().is_some_and(|undoable| {
-            self.draft.remove_mention_at(&undoable.range)
+        self.draft.insert(Span {
+            range,
+            kind: Kind::Mention(nick),
         })
     }
 
@@ -316,16 +281,6 @@ impl Composer {
     fn sync(&mut self) {
         let text = self.content.text();
         let cursor = byte_offset(&text, self.content.cursor().position);
-
-        // any edit or cursor move ends the undo
-        if text != self.draft.text
-            || self
-                .undoable
-                .as_ref()
-                .is_some_and(|undoable| undoable.cursor != cursor)
-        {
-            self.undoable = None;
-        }
 
         // most updates leave the text alone, so skip rescanning spans
         if text == self.draft.text {

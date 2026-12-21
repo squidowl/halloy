@@ -1862,7 +1862,6 @@ impl State {
                     return (Task::none(), Some(Event::ExitFocus));
                 }
 
-                // the first backspace after completing removes the mention
                 if matches!(
                     action,
                     text_editor::Action::Edit(text_editor::Edit::Backspace)
@@ -1978,7 +1977,7 @@ impl State {
 
                             if let Some((nick, actions)) = mention {
                                 self.composer.perform_all(actions);
-                                self.composer.complete_mention(nick);
+                                self.composer.insert_mention(nick);
 
                                 self.reparse_if_changed(
                                     buffer, clients, config,
@@ -3027,7 +3026,7 @@ impl State {
             return;
         }
 
-        self.composer.complete_mention(nick);
+        self.composer.insert_mention(nick);
     }
 
     /// nicknames each line of the draft mentions, in `users`
@@ -3085,8 +3084,7 @@ impl State {
 
         let message_starts = self.message_starts();
 
-        self.composer.undo_mention()
-            || self.composer.remove_mention_before_cursor(&message_starts)
+        self.composer.remove_mention_before_cursor(&message_starts)
     }
 
     /// `mentions` along with the nickname being replied to
