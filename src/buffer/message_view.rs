@@ -849,11 +849,10 @@ impl<'a> ChannelQueryLayout<'a> {
     ) {
         let formatter = *self;
 
-        let dimmed = formatter
-            .config
-            .buffer
-            .server_messages
-            .dimmed(server.map(|source| source.kind));
+        let dimmed = formatter.config.buffer.server_messages.dimmed(
+            server.map(|source| source.kind),
+            server.is_some_and(|source| source.is_ours),
+        );
 
         let message_style = move |message_theme: &Theme| {
             theme::selectable_text::dimmed(

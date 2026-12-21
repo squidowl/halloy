@@ -47,6 +47,8 @@ pub mod server {
         pub kind: Kind,
         pub nick: Option<Nick>,
         pub change: Option<Change>,
+        #[serde(default)]
+        pub is_ours: bool,
     }
 
     impl Server {
@@ -54,8 +56,14 @@ pub mod server {
             kind: Kind,
             nick: Option<Nick>,
             change: Option<Change>,
+            is_ours: bool,
         ) -> Self {
-            Self { kind, nick, change }
+            Self {
+                kind,
+                nick,
+                change,
+                is_ours,
+            }
         }
 
         pub fn renormalize(&mut self, casemapping: isupport::CaseMap) {

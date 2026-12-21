@@ -970,7 +970,7 @@ impl Summary {
                     } else {
                         plural_action
                     }),
-                    source: source::Server::new(kind, None, None),
+                    source: source::Server::new(kind, None, None, false),
                 });
             }
         };
@@ -1092,6 +1092,7 @@ pub fn condense(
                                         Kind::Kick,
                                         Some(kicked.to_owned()),
                                         None,
+                                        source.is_ours,
                                     ),
                                 },
                             )
@@ -1121,6 +1122,7 @@ pub fn condense(
                                             Kind::ChangeNick,
                                             Some(nick.to_owned()),
                                             Some(Change::Nick(new_nick)),
+                                            source.is_ours,
                                         ),
                                     },
                                 )
@@ -1167,6 +1169,7 @@ pub fn condense(
         // Summary re-uses the detailed format.
         let summary_format = config::buffer::Condensation {
             format: CondensationFormat::Detailed,
+            format_self: None,
             ..condense.clone()
         };
 
@@ -1179,10 +1182,19 @@ pub fn condense(
         let condensed_groups = condensed_fragments
             .into_iter()
             .filter_map(|(_, nick_fragments)| {
-                filter_associated_fragments(nick_fragments, condense)
+                let is_ours = nick_fragments.iter().any(|fragment| {
+                    if let Fragment::Condensed { source, .. } = fragment {
+                        source.is_ours
+                    } else {
+                        false
+                    }
+                });
+
+                filter_associated_fragments(nick_fragments, condense, is_ours)
+                    .map(|nick_fragments| (nick_fragments, is_ours))
             })
-            .map(|nick_fragments| {
-                condense_associated_fragments(nick_fragments, condense)
+            .map(|(nick_fragments, is_ours)| {
+                condense_associated_fragments(nick_fragments, condense, is_ours)
             });
 
         let mut condensed_fragments = if is_summary {
@@ -1479,8 +1491,9 @@ fn associate_nicknames<'a>(
 fn filter_associated_fragments(
     mut fragments: Vec<Fragment>,
     condense: &config::buffer::Condensation,
+    is_ours: bool,
 ) -> Option<Vec<Fragment>> {
-    if matches!(condense.format, CondensationFormat::Brief) {
+    if matches!(condense.format(is_ours), CondensationFormat::Brief) {
         // Remove the longest chain of condensed messages that results in no
         // state change
 
@@ -1576,126 +1589,135 @@ fn longest_changeless_chain_len<'a>(fragments: &'a [Fragment]) -> usize {
 fn condense_associated_fragments(
     fragments: Vec<Fragment>,
     condense: &config::buffer::Condensation,
+    is_ours: bool,
 ) -> Vec<Fragment> {
-    let fragments = if matches!(condense.format, CondensationFormat::Brief) {
-        // Condense nickname change chains
-        fragments
-            .into_iter()
-            .chunk_by(|fragment| {
-                if let Fragment::Condensed { source, .. } = &fragment
-                    && matches!(source.kind, Kind::ChangeNick)
-                {
-                    true
-                } else {
-                    false
-                }
-            })
-            .into_iter()
-            .flat_map(|(is_change_nick, fragments)| {
-                if is_change_nick {
-                    let mut fragments = fragments.into_iter();
-                    let first_fragment = fragments.next();
-                    let last_fragment = fragments.last();
+    let fragments =
+        if matches!(condense.format(is_ours), CondensationFormat::Brief) {
+            // Condense nickname change chains
+            fragments
+                .into_iter()
+                .chunk_by(|fragment| {
+                    if let Fragment::Condensed { source, .. } = &fragment
+                        && matches!(source.kind, Kind::ChangeNick)
+                    {
+                        true
+                    } else {
+                        false
+                    }
+                })
+                .into_iter()
+                .flat_map(|(is_change_nick, fragments)| {
+                    if is_change_nick {
+                        let mut fragments = fragments.into_iter();
+                        let first_fragment = fragments.next();
+                        let last_fragment = fragments.last();
 
-                    first_fragment.and_then(|first_fragment| {
-                        if let Some(last_fragment) = last_fragment {
-                            if let Fragment::Condensed { text, source, .. } =
-                                first_fragment
-                                && let Some(old_nick) = source.nick
-                                && let Fragment::Condensed { source, .. } =
-                                    last_fragment
-                                && let Some(Change::Nick(new_nick)) =
-                                    source.change
-                                && old_nick != new_nick
-                            {
-                                Some(vec![Fragment::Condensed {
-                                    text,
-                                    source: source::Server::new(
-                                        Kind::ChangeNick,
-                                        Some(old_nick),
-                                        Some(Change::Nick(new_nick)),
-                                    ),
-                                }])
+                        first_fragment.and_then(|first_fragment| {
+                            if let Some(last_fragment) = last_fragment {
+                                if let Fragment::Condensed {
+                                    text, source, ..
+                                } = first_fragment
+                                    && let Some(old_nick) = source.nick
+                                    && let Fragment::Condensed {
+                                        source, ..
+                                    } = last_fragment
+                                    && let Some(Change::Nick(new_nick)) =
+                                        source.change
+                                    && old_nick != new_nick
+                                {
+                                    Some(vec![Fragment::Condensed {
+                                        text,
+                                        source: source::Server::new(
+                                            Kind::ChangeNick,
+                                            Some(old_nick),
+                                            Some(Change::Nick(new_nick)),
+                                            source.is_ours,
+                                        ),
+                                    }])
+                                } else {
+                                    None
+                                }
                             } else {
-                                None
+                                Some(vec![first_fragment])
                             }
-                        } else {
-                            Some(vec![first_fragment])
-                        }
-                    })
-                } else {
-                    Some(fragments.collect())
-                }
-            })
-            .flatten()
-            .collect()
-    } else {
-        fragments
-    };
+                        })
+                    } else {
+                        Some(fragments.collect())
+                    }
+                })
+                .flatten()
+                .collect()
+        } else {
+            fragments
+        };
 
-    let fragments = if matches!(condense.format, CondensationFormat::Brief) {
-        // Condense hostname change chains
-        fragments
-            .into_iter()
-            .chunk_by(|fragment| {
-                if let Fragment::Condensed { source, .. } = &fragment
-                    && matches!(source.kind, Kind::ChangeHost)
-                {
-                    true
-                } else {
-                    false
-                }
-            })
-            .into_iter()
-            .flat_map(|(is_change_host, fragments)| {
-                if is_change_host {
-                    let mut fragments = fragments.into_iter();
-                    let first_fragment = fragments.next();
-                    let last_fragment = fragments.last();
+    let fragments =
+        if matches!(condense.format(is_ours), CondensationFormat::Brief) {
+            // Condense hostname change chains
+            fragments
+                .into_iter()
+                .chunk_by(|fragment| {
+                    if let Fragment::Condensed { source, .. } = &fragment
+                        && matches!(source.kind, Kind::ChangeHost)
+                    {
+                        true
+                    } else {
+                        false
+                    }
+                })
+                .into_iter()
+                .flat_map(|(is_change_host, fragments)| {
+                    if is_change_host {
+                        let mut fragments = fragments.into_iter();
+                        let first_fragment = fragments.next();
+                        let last_fragment = fragments.last();
 
-                    first_fragment.and_then(|first_fragment| {
-                        if let Some(last_fragment) = last_fragment {
-                            if let Fragment::Condensed { text, source, .. } =
-                                first_fragment
-                                && let Some(nick) = source.nick
-                                && let Some(Change::Host(old_hostname, _)) =
-                                    source.change
-                                && let Fragment::Condensed { source, .. } =
-                                    last_fragment
-                                && let Some(Change::Host(_, new_hostname)) =
-                                    source.change
-                                && old_hostname != new_hostname
-                            {
-                                Some(vec![Fragment::Condensed {
-                                    text,
-                                    source: source::Server::new(
-                                        Kind::ChangeHost,
-                                        Some(nick),
-                                        Some(Change::Host(
-                                            old_hostname,
-                                            new_hostname,
-                                        )),
-                                    ),
-                                }])
+                        first_fragment.and_then(|first_fragment| {
+                            if let Some(last_fragment) = last_fragment {
+                                if let Fragment::Condensed {
+                                    text, source, ..
+                                } = first_fragment
+                                    && let Some(nick) = source.nick
+                                    && let Some(Change::Host(old_hostname, _)) =
+                                        source.change
+                                    && let Fragment::Condensed {
+                                        source, ..
+                                    } = last_fragment
+                                    && let Some(Change::Host(_, new_hostname)) =
+                                        source.change
+                                    && old_hostname != new_hostname
+                                {
+                                    Some(vec![Fragment::Condensed {
+                                        text,
+                                        source: source::Server::new(
+                                            Kind::ChangeHost,
+                                            Some(nick),
+                                            Some(Change::Host(
+                                                old_hostname,
+                                                new_hostname,
+                                            )),
+                                            source.is_ours,
+                                        ),
+                                    }])
+                                } else {
+                                    None
+                                }
                             } else {
-                                None
+                                Some(vec![first_fragment])
                             }
-                        } else {
-                            Some(vec![first_fragment])
-                        }
-                    })
-                } else {
-                    Some(fragments.collect())
-                }
-            })
-            .flatten()
-            .collect()
-    } else {
-        fragments
-    };
+                        })
+                    } else {
+                        Some(fragments.collect())
+                    }
+                })
+                .flatten()
+                .collect()
+        } else {
+            fragments
+        };
 
     let fragments = if matches!(
-        condense.format,
+        condense.format(is_ours),
         CondensationFormat::Brief | CondensationFormat::Detailed
     ) {
         // Condense join/part/quit/kick chains
@@ -1725,7 +1747,7 @@ fn condense_associated_fragments(
                                 != first_nick_fragment.as_str()
                         {
                             matches!(
-                                condense.format,
+                                condense.format(is_ours),
                                 CondensationFormat::Detailed
                             )
                             .then(|| {
@@ -1765,7 +1787,7 @@ fn condense_associated_fragments(
                 // Change::Nick or Change::Host fragments.
                 let nick_fragments: Vec<Fragment> = match change {
                     Some(Change::Nick(new_nick)) => if matches!(
-                        condense.format,
+                        condense.format(is_ours),
                         CondensationFormat::Brief
                             | CondensationFormat::Detailed
                     ) {
@@ -1790,7 +1812,7 @@ fn condense_associated_fragments(
                     .collect(),
                     Some(Change::Host(old_hostname, new_hostname)) => {
                         if matches!(
-                            condense.format,
+                            condense.format(is_ours),
                             CondensationFormat::Brief
                                 | CondensationFormat::Detailed
                         ) {
@@ -1809,6 +1831,7 @@ fn condense_associated_fragments(
                                         Kind::ChangeHost,
                                         Some(user.nickname().to_owned()),
                                         None,
+                                        is_ours,
                                     ),
                                 },
                                 Fragment::User(
@@ -2454,6 +2477,9 @@ fn source_and_target(
     use proto::command::Numeric::*;
 
     let user = message.user(casemapping);
+    let is_ours = user
+        .as_ref()
+        .is_some_and(|user| user.nickname() == our_nick);
 
     match &message.command {
         // Channel
@@ -2469,6 +2495,7 @@ fn source_and_target(
                         Kind::ChangeMode,
                         Some(user?.nickname().to_owned()),
                         None,
+                        is_ours,
                     ))),
                     Target::Channel { channel },
                     None,
@@ -2491,6 +2518,7 @@ fn source_and_target(
                     Kind::ChangeTopic,
                     Some(user?.nickname().to_owned()),
                     None,
+                    is_ours,
                 ))),
                 Target::Channel { channel },
                 None,
@@ -2513,6 +2541,7 @@ fn source_and_target(
                         victim.as_str(),
                         casemapping,
                     ))),
+                    is_ours,
                 ))),
                 Target::Channel { channel },
                 None,
@@ -2532,6 +2561,7 @@ fn source_and_target(
                     Kind::Part,
                     Some(user?.nickname().to_owned()),
                     None,
+                    is_ours,
                 ))),
                 Target::Channel { channel },
                 None,
@@ -2542,6 +2572,7 @@ fn source_and_target(
                 source::server::Kind::Quit,
                 Some(user?.nickname().to_owned()),
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2560,6 +2591,7 @@ fn source_and_target(
                     Kind::Join,
                     Some(user?.nickname().to_owned()),
                     None,
+                    is_ours,
                 ))),
                 Target::Channel { channel },
                 None,
@@ -2573,6 +2605,7 @@ fn source_and_target(
                     source::server::Kind::ChangeNick,
                     Some(user?.nickname().to_owned()),
                     Some(source::server::Change::Nick(new_nick)),
+                    is_ours,
                 ))),
                 Target::Server,
                 None,
@@ -2596,7 +2629,9 @@ fn source_and_target(
             };
 
             Some((
-                Source::Server(Some(source::Server::new(kind, None, None))),
+                Source::Server(Some(source::Server::new(
+                    kind, None, None, is_ours,
+                ))),
                 Target::Channel { channel },
                 None,
             ))
@@ -2623,6 +2658,7 @@ fn source_and_target(
                     Kind::Away,
                     Some(Nick::from_string(user.clone(), casemapping)),
                     None,
+                    is_ours,
                 ))),
                 Target::Query { query },
                 None,
@@ -2647,6 +2683,7 @@ fn source_and_target(
                     Kind::StandardReply(StandardReply::Fail),
                     None,
                     None,
+                    is_ours,
                 ))),
                 Target::Channel { channel },
                 None,
@@ -2831,6 +2868,7 @@ fn source_and_target(
                 Kind::MonitoredOnline,
                 None,
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2840,6 +2878,7 @@ fn source_and_target(
                 Kind::MonitoredOffline,
                 None,
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2849,6 +2888,7 @@ fn source_and_target(
                 Kind::StandardReply(StandardReply::Fail),
                 None,
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2858,6 +2898,7 @@ fn source_and_target(
                 Kind::StandardReply(StandardReply::Warn),
                 None,
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2867,6 +2908,7 @@ fn source_and_target(
                 Kind::StandardReply(StandardReply::Note),
                 None,
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2876,6 +2918,7 @@ fn source_and_target(
                 Kind::WAllOps,
                 None,
                 None,
+                is_ours,
             ))),
             Target::Server,
             None,
@@ -2892,6 +2935,7 @@ fn source_and_target(
                         Kind::StandardReply(StandardReply::Fail),
                         None,
                         None,
+                        false,
                     ))),
                     Target::Channel { channel },
                     None,
@@ -2908,6 +2952,7 @@ fn source_and_target(
                 Kind::Invite,
                 Some(invitee.nickname().to_owned()),
                 None,
+                is_ours,
             )));
 
             if invitee.nickname() == our_nick {
@@ -2965,6 +3010,7 @@ fn source_and_target(
                 Kind::StandardReply(StandardReply::Fail),
                 None,
                 None,
+                false,
             ))),
             Target::Server,
             None,
@@ -3098,10 +3144,10 @@ fn content<'a>(
                         "{} {} has left the channel{text}",
                         config.display.direction_arrows.left,
                         user.formatted(
-                            config
-                                .buffer
-                                .server_messages
-                                .username_format(Some(Kind::Part))
+                            config.buffer.server_messages.username_format(
+                                Some(Kind::Part),
+                                user.nickname() == our_nick
+                            )
                         )
                     ),
                     &user,
@@ -3128,10 +3174,10 @@ fn content<'a>(
                         "{} {} has joined the channel",
                         config.display.direction_arrows.right,
                         user.formatted(
-                            config
-                                .buffer
-                                .server_messages
-                                .username_format(Some(Kind::Join))
+                            config.buffer.server_messages.username_format(
+                                Some(Kind::Join),
+                                user.nickname() == our_nick
+                            )
                         )
                     ),
                     &user,
@@ -3159,7 +3205,16 @@ fn content<'a>(
         Command::QUIT(comment) => {
             let user = message.user(casemapping)?;
 
-            Some((quit_text(&user, comment, config, casemapping), None))
+            Some((
+                quit_text(
+                    &user,
+                    comment,
+                    user.nickname() == our_nick,
+                    config,
+                    casemapping,
+                ),
+                None,
+            ))
         }
         Command::KICK(channel, victim, reason) => {
             let channel = target::Channel::parse(
@@ -3998,6 +4053,7 @@ fn monitored_targets_text(targets: Vec<String>) -> Option<String> {
 pub fn quit_text(
     user: &User,
     comment: &Option<String>,
+    is_ours: bool,
     config: &Config,
     casemapping: isupport::CaseMap,
 ) -> Content {
@@ -4014,7 +4070,7 @@ pub fn quit_text(
                 config
                     .buffer
                     .server_messages
-                    .username_format(Some(source::server::Kind::Quit))
+                    .username_format(Some(source::server::Kind::Quit), is_ours)
             )
         ),
         user,
@@ -4211,6 +4267,7 @@ mod tests {
                                 isupport::CaseMap::default(),
                             )),
                             None,
+                            false,
                         ),
                     )),
                     target: Target::Channel {
@@ -4255,6 +4312,7 @@ mod tests {
                         Kind::Join,
                         None,
                         None,
+                        false,
                     ),
                 },
                 Fragment::Text(", 1 user ".into()),
@@ -4264,6 +4322,7 @@ mod tests {
                         Kind::Join,
                         None,
                         None,
+                        false,
                     ),
                 },
                 Fragment::Text(", 1 user ".into()),
@@ -4273,6 +4332,7 @@ mod tests {
                         Kind::Part,
                         None,
                         None,
+                        false,
                     ),
                 }
             ],

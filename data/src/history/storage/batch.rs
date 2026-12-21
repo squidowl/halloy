@@ -570,8 +570,10 @@ impl Batch {
                 return Ok(true);
             }
             if let Some(source) = source
-                && let Some(seconds) =
-                    self.buffer.server_messages.smart(Some(source.kind))
+                && let Some(seconds) = self
+                    .buffer
+                    .server_messages
+                    .smart(Some(source.kind), source.is_ours)
                 && let Some(nick) = &source.nick
             {
                 let previous = write.smart_previous(

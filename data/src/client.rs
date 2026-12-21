@@ -2286,6 +2286,7 @@ impl Client {
                         inner: broadcast::Broadcast::Quit {
                             user: user.clone(),
                             comment: comment.clone(),
+                            ourself: user.nickname() == self.nickname(),
                         },
                         time: message.time(),
                     });
@@ -2908,11 +2909,10 @@ impl Client {
                     channel.topic.raw = Some(raw.to_owned());
 
                     if is_join_topic {
-                        if config
-                            .buffer
-                            .server_messages
-                            .should_drop(Some(source::server::Kind::JoinTopic))
-                        {
+                        if config.buffer.server_messages.should_drop(
+                            Some(source::server::Kind::JoinTopic),
+                            false,
+                        ) {
                             return Ok(vec![]);
                         } else {
                             // Prefix ':' to ensure it cannot match any valid
@@ -2954,11 +2954,10 @@ impl Client {
                     channel.topic.time = Some(timestamp);
 
                     if is_join_topic {
-                        if config
-                            .buffer
-                            .server_messages
-                            .should_drop(Some(source::server::Kind::JoinTopic))
-                        {
+                        if config.buffer.server_messages.should_drop(
+                            Some(source::server::Kind::JoinTopic),
+                            false,
+                        ) {
                             return Ok(vec![]);
                         } else {
                             // Prefix ':' to ensure it cannot match any valid
