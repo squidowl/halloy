@@ -24,6 +24,7 @@ Fixed:
 - Home/end keys scroll to the start/end of the channel discovery and search buffers
 - Chat history requests refused by the server no longer stay pending
 - When `mark_as_read.on_message` is `"focused-buffer"` or `"open-buffers"` messages will only be marked as read when Halloy is focused/active
+- Nicknames are detected directly next to text in scripts written without spaces (e.g. `meriともします`)
 
 Changed:
 
