@@ -342,6 +342,14 @@ impl Client {
                     self.handle.try_send(command!("BOUNCER", "LISTNETWORKS"));
             }
 
+            if config.nickname != self.config.nickname {
+                self.send(
+                    None,
+                    command!("NICK", &config.nickname).into(),
+                    TokenPriority::High,
+                );
+            }
+
             // TODO: allow from_modal when modal matching to bouncer networks is added.
             if !self.capabilities.acknowledged(Capability::BouncerNetworks)
                 || config.do_not_request.contains(&Capability::BouncerNetworks)
