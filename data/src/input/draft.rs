@@ -122,14 +122,6 @@ impl Draft {
         self.spans.len() + self.held.len() != count
     }
 
-    pub fn remove_mention_at(&mut self, range: &Range<usize>) -> bool {
-        let count = self.spans.len();
-
-        self.spans.retain(|span| span.range != *range);
-
-        self.spans.len() != count
-    }
-
     pub fn renormalize(&mut self, casemapping: isupport::CaseMap) {
         for span in self.spans.iter_mut().chain(&mut self.held) {
             span.kind.renormalize(casemapping);

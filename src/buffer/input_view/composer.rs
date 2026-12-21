@@ -226,7 +226,7 @@ impl Composer {
 
         let cursor = self.cursor_offset();
 
-        let Some((range, _)) = self
+        let Some((_, nick)) = self
             .mention_ranges(message_starts, None)
             .into_iter()
             .find(|(range, _)| range.end == cursor)
@@ -234,7 +234,7 @@ impl Composer {
             return false;
         };
 
-        self.draft.remove_mention_at(&range)
+        self.draft.remove_mentions(&nick)
     }
 
     fn mention_ranges(
