@@ -788,7 +788,7 @@ fn draft_bar<'a>(
         .height(20)
         .align_y(Alignment::Center);
 
-    Some(container(content).padding([2, 8]).into())
+    Some(container(content).padding([4, 8]).into())
 }
 
 /// resolves a nickname typed in the draft to the user it would mention
