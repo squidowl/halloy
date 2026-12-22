@@ -88,11 +88,7 @@ iced = { workspace = true, features = [
     "svg",
     "tokio",
     "vello-cpu",
-    "wayland",
-    "wayland-decorations",
-    "wayland-dlopen",
     "wgpu",
-    "x11",
 ] }
 unicode-segmentation = { workspace = true }
 
@@ -124,8 +120,6 @@ iced = { workspace = true, features = [
     "advanced",
     "image",
     "svg",
-    "wayland",
-    "x11",
     "crisp",
     "debug",
 ] }
@@ -159,16 +153,30 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+iced = { workspace = true, features = [
+    "wayland",
+    "wayland-decorations",
+    "wayland-dlopen",
+    "x11",
+] }
 zbus = { version = "6.3", default-features = false, features = ["tokio"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+iced = { workspace = true, features = [
+    "wayland",
+    "wayland-decorations",
+    "wayland-dlopen",
+    "x11",
+] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0.2"
 windows_exe_info = "0.4"
 
 [patch.crates-io]
-iced = { git = "https://github.com/squidowl/iced", rev = "47b6228afcf6647b428665f90dd4a6244af4ff9f" }
-iced_core = { git = "https://github.com/squidowl/iced", rev = "47b6228afcf6647b428665f90dd4a6244af4ff9f" }
-iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "47b6228afcf6647b428665f90dd4a6244af4ff9f" }
+iced = { git = "https://github.com/squidowl/iced", rev = "54e9a825d72517d1251db98ff4af6f26630b3a95" }
+iced_core = { git = "https://github.com/squidowl/iced", rev = "54e9a825d72517d1251db98ff4af6f26630b3a95" }
+iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "54e9a825d72517d1251db98ff4af6f26630b3a95" }
 
 [patch."https://github.com/hecrj/cosmic-text.git"]
 cosmic-text = { git = "https://github.com/squidowl/cosmic-text", rev = "6336cac13f118d4068ebb150eec142116caed7e8" }

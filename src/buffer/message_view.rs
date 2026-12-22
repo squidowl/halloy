@@ -13,6 +13,7 @@ use hashbrown::{HashMap, HashSet};
 use iced::Length::Fit;
 use iced::advanced::widget::Tree;
 use iced::advanced::{Layout, Shell, Widget as _};
+use iced::overlay::Side;
 use iced::widget::text::LineHeight;
 use iced::widget::{
     Space, button, center, column, container, mouse_area, right, row, rule,
@@ -1906,7 +1907,9 @@ impl<'a> ChannelQueryLayout<'a> {
                     iced::Padding::new(0.0).bottom(2.0).top(2.0).right(2.0),
                 ),
             )
-            .position(tooltip::Position::TopLeft)
+            .position(tooltip::Position::Auto {
+                preference: Side::TopLeft,
+            })
             .snap_within_viewport(true)
             .delay(delay)
             .boxed()
