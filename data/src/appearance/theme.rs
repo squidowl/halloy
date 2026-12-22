@@ -303,8 +303,11 @@ pub struct ServerMessages {
     pub change_topic: OptionalTextStyle,
     pub monitored_online: OptionalTextStyle,
     pub monitored_offline: OptionalTextStyle,
+    #[serde(alias = "fail")]
     pub standard_reply_fail: OptionalTextStyle,
+    #[serde(alias = "warn")]
     pub standard_reply_warn: OptionalTextStyle,
+    #[serde(alias = "note")]
     pub standard_reply_note: OptionalTextStyle,
     pub wallops: OptionalTextStyle,
     pub kick: OptionalTextStyle,
@@ -984,6 +987,7 @@ mod binary {
         BufferFocusBorder = 60,
         BufferFocusBackground = 61,
         BufferSelfMessage = 62,
+        BufferServerMessagesInvite = 63,
     }
 
     impl Tag {
@@ -1071,6 +1075,9 @@ mod binary {
                 }
                 Tag::BufferServerMessagesChangeNick => {
                     styles.buffer.server_messages.change_nick.color?
+                }
+                Tag::BufferServerMessagesInvite => {
+                    styles.buffer.server_messages.invite.color?
                 }
                 Tag::BufferServerMessagesDefault => {
                     styles.buffer.server_messages.default.color
@@ -1231,6 +1238,9 @@ mod binary {
                 Tag::BufferServerMessagesChangeNick => {
                     styles.buffer.server_messages.change_nick.color =
                         Some(color);
+                }
+                Tag::BufferServerMessagesInvite => {
+                    styles.buffer.server_messages.invite.color = Some(color);
                 }
                 Tag::BufferServerMessagesDefault => {
                     styles.buffer.server_messages.default.color = color;
