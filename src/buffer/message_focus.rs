@@ -5,13 +5,13 @@ use data::message::{self, Searchable, Temporal};
 use data::shortcut::{FocusCommand, KeyBind};
 use data::user::User;
 use data::{Config, Server, metadata, preview, target};
-use iced::advanced::widget;
 use iced::advanced::widget::operation::focusable;
-use iced::widget::{column, container};
-use iced::{Length, Task};
+use iced::advanced::{Widget as _, widget};
+use iced::widget::container;
+use iced::{Length, Task, Widget};
 
 use super::{context_menu, input_view, scroll_view};
-use crate::widget::{Element, double_pass, message_content, on_key};
+use crate::widget::{Column, Element, double_pass, message_content, on_key};
 use crate::{Theme, theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -748,7 +748,7 @@ pub fn focus_menu_overlay<'a>(
 
     let build = |width: Length| -> Element<'a, scroll_view::Message> {
         let entries = entries.iter().enumerate().fold(
-            column![],
+            Column::new(),
             |col, (index, entry)| {
                 // Reuse the right-click row rendering (incl. selection
                 // highlight); route any click through the same activation path
@@ -767,14 +767,14 @@ pub fn focus_menu_overlay<'a>(
                         scroll_view::Message::FocusMenuActivate(message)
                     });
 
-                col.push(element)
+                col.push(element.boxed())
             },
         );
 
         container(entries)
             .padding(4)
             .style(theme::container::tooltip)
-            .into()
+            .boxed()
     };
 
     let panel = double_pass(build(Length::Shrink), build(Length::Fill));
@@ -817,6 +817,7 @@ pub fn focus_menu_overlay<'a>(
             },
         )
     })
+    .boxed()
 }
 
 pub(crate) fn focus_outline<'a, Message: 'a>(
@@ -851,7 +852,7 @@ pub(crate) fn focus_outline<'a, Message: 'a>(
                     theme.styles().buffer.background_text_input,
                 );
 
-                inner.as_widget().draw(
+                inner.draw(
                     tree, renderer, theme, style, layout, cursor, viewport,
                 );
 
@@ -865,5 +866,5 @@ pub(crate) fn focus_outline<'a, Message: 'a>(
                 );
             },
         )
-        .into()
+        .boxed()
 }

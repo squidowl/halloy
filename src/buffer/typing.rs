@@ -6,10 +6,10 @@ use data::history::filter::FilterChain;
 use data::isupport::CaseMap;
 use data::user::Nick;
 use data::{Config, Server, User, target};
-use iced::widget::{column, container, row};
-use iced::{Color, padding};
+use iced::widget::{Space, container, row};
+use iced::{Color, Widget, padding};
 
-use crate::widget::{self, Element};
+use crate::widget::{self, Element, Renderer};
 use crate::{Theme, font, icon, theme};
 
 const DOT_COUNT: usize = 3;
@@ -90,7 +90,7 @@ pub fn view<'a, Message: 'a>(
     config: &'a Config,
     theme: &'a Theme,
     is_focused_window: bool,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let font_size = typing_font_size(config);
     let line_spacing = config.buffer.line_spacing;
     let animation_config = &config.buffer.typing.animation;
@@ -113,15 +113,15 @@ pub fn view<'a, Message: 'a>(
             );
             let content: Element<'a, Message> = row![text, indicator]
                 .align_y(iced::Alignment::Center)
-                .into();
+                .boxed();
 
             container(content)
         }
         .padding(padding::left(14).top(2 + line_spacing).right(14))
         .align_y(iced::alignment::Vertical::Bottom)
         .style(theme::container::typing)
-        .into(),
-        None => column![].into(),
+        .boxed(),
+        None => Space::new().boxed(),
     };
 
     typing
@@ -147,11 +147,11 @@ pub fn animate_for_buffer<'a, Message: 'a>(
                 ..dot_color
             };
 
-            icon::dot().size(dot_font_size).color(color).into()
+            icon::dot().size(dot_font_size).color(color).boxed()
         }))
         .spacing(4),
     )
-    .into()
+    .boxed()
 }
 
 pub fn animate_for_sidebar<'a, Message: 'a>(
@@ -172,13 +172,16 @@ pub fn animate_for_sidebar<'a, Message: 'a>(
         };
 
         icon::circle()
-            .style(move |_| iced::widget::text::Style { color: Some(color) })
+            .style(move |_| iced::widget::text::Style {
+                color: Some(color),
+                selection: None,
+            })
             .height(dot_height)
-            .into()
+            .boxed()
     }))
     .spacing(DOT_SIDEBAR_SPACING)
     .align_y(iced::Alignment::Center)
-    .into()
+    .boxed()
 }
 
 pub fn visible_nicks(

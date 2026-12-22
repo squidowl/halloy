@@ -12,13 +12,13 @@ use iced::widget::{
     self, button, center, column, container, operation, row, rule, scrollable,
     text, text_input,
 };
-use iced::{ContentFit, Length, Task, padding};
+use iced::{ContentFit, Length, Task, Widget, padding};
 use jiff::ZonedDateTime;
 use jiff::civil::Date;
 use tokio::time;
 
 use super::{context_menu, message_feed, scroll_view};
-use crate::widget::Element;
+use crate::widget::{Element, Renderer};
 use crate::{Theme, font, icon, theme};
 
 const DEBOUNCE: Duration = Duration::from_millis(200);
@@ -217,7 +217,7 @@ impl Search {
                         self.newest = page.newest;
                         self.next = page.next;
                         self.scrolled = false;
-                        operation::snap_to(
+                        operation::scrollable::snap_to(
                             self.scrollable_id.clone(),
                             scrollable::RelativeOffset::START,
                             operation::Animation::Instant,
@@ -285,7 +285,7 @@ impl Search {
     }
 
     pub fn scroll_to_start(&self) -> Task<Message> {
-        operation::snap_to(
+        operation::scrollable::snap_to(
             self.scrollable_id.clone(),
             scrollable::RelativeOffset::START,
             operation::Animation::Instant,
@@ -293,7 +293,7 @@ impl Search {
     }
 
     pub fn scroll_to_end(&self) -> Task<Message> {
-        operation::snap_to(
+        operation::scrollable::snap_to(
             self.scrollable_id.clone(),
             scrollable::RelativeOffset::END,
             operation::Animation::Instant,
@@ -398,7 +398,7 @@ pub fn view<'a>(
     config: &'a Config,
     theme: &'a Theme,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let header = container(
         column![
             row![
@@ -470,7 +470,7 @@ pub fn view<'a>(
             rows.push(scroll_view::date_separator(label, config, theme));
         }
 
-        rows.push(row.map(Message::Feed));
+        rows.push(row.map(Message::Feed).boxed());
     }
 
     let body: Element<'a, Message> = if rows.is_empty() {
@@ -499,7 +499,7 @@ pub fn view<'a>(
 
         scrollable(
             column(rows)
-                .push(load_more)
+                .push(load_more.boxed())
                 .spacing(config.buffer.line_spacing)
                 .padding(8),
         )
@@ -514,15 +514,12 @@ pub fn view<'a>(
         .id(state.scrollable_id.clone())
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
+        .boxed()
     };
 
     let content = column![header, body].spacing(1).padding([2, 2]);
 
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    container(content).width(Length::Fill).height(Length::Fill)
 }
 
 fn has_year(format: &str) -> bool {
@@ -560,5 +557,5 @@ fn placeholder<'a>(
         .align_x(iced::Alignment::Center),
     };
 
-    center(content).into()
+    center(content).boxed()
 }

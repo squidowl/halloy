@@ -71,10 +71,10 @@ pub fn selection<P: text::Paragraph>(
     let start_pos = relative(resolved.start, bounds);
     let end_pos = relative(resolved.end, bounds);
 
-    let start = paragraph.hit_test(start_pos).map(text::Hit::cursor)?;
-    let end = paragraph.hit_test(end_pos).map(text::Hit::cursor)?;
+    let start = paragraph.hit_test(start_pos)?;
+    let end = paragraph.hit_test(end_pos)?;
 
-    let position_to_index = |position: text::Position| {
+    let position_to_index = |position: text::Hit| {
         value
             .split_inclusive('\n')
             .take(position.line)
