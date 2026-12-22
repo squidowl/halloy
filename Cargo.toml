@@ -80,17 +80,19 @@ const_format = { workspace = true }
 dirs = { workspace = true }
 image = { workspace = true }
 iced = { workspace = true, features = [
-    "wgpu",
-    "vello-cpu",
-    "fira-sans",
-    "tokio",
     "advanced",
+    "crisp",
+    "fira-sans",
+    "highlighter",
     "image",
     "svg",
+    "tokio",
+    "vello-cpu",
     "wayland",
+    "wayland-decorations",
+    "wayland-dlopen",
+    "wgpu",
     "x11",
-    "crisp",
-    "highlighter",
 ] }
 unicode-segmentation = { workspace = true }
 
