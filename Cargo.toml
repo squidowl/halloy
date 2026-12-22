@@ -169,7 +169,7 @@ iced_core = { git = "https://github.com/squidowl/iced", rev = "47b6228afcf6647b4
 iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "47b6228afcf6647b428665f90dd4a6244af4ff9f" }
 
 [patch."https://github.com/hecrj/cosmic-text.git"]
-cosmic-text = { git = "https://github.com/squidowl/cosmic-text", rev = "f959ab5f753a911ce3c3649c22494b07da5d5340" }
+cosmic-text = { git = "https://github.com/squidowl/cosmic-text", rev = "6336cac13f118d4068ebb150eec142116caed7e8" }
 
 [profile.packaging]
 inherits = "release"
