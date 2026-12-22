@@ -691,6 +691,7 @@ impl TryFrom<u16> for Numeric {
             381 => RPL_YOUREOPER,
             382 => RPL_REHASHING,
             391 => RPL_TIME,
+            396 => RPL_VISIBLEHOST,
             400 => ERR_UNKNOWNERROR,
             401 => ERR_NOSUCHNICK,
             402 => ERR_NOSUCHSERVER,
