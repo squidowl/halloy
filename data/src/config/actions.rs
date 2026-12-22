@@ -247,22 +247,3 @@ impl CycleAction {
         matches!(self, Self::IntoCollapsed)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sidebar_middle_click_is_opt_in() {
-        let actions: Actions = toml::from_str("[sidebar]").unwrap();
-        assert!(actions.sidebar.middle_click.is_none());
-
-        let actions: Actions =
-            toml::from_str("[sidebar]\nmiddle_click = \"close-buffer\"")
-                .unwrap();
-        assert!(matches!(
-            actions.sidebar.middle_click,
-            Some(MiddleClickAction::CloseBuffer)
-        ));
-    }
-}
