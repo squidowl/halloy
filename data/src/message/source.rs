@@ -125,29 +125,6 @@ pub mod server {
         RequestTopic,
     }
 
-    impl Kind {
-        pub fn is_action(&self) -> bool {
-            match self {
-                Kind::Join
-                | Kind::Part
-                | Kind::Quit
-                | Kind::JoinTopic
-                | Kind::ChangeHost
-                | Kind::ChangeNick
-                | Kind::Away => false,
-                Kind::MonitoredOnline
-                | Kind::MonitoredOffline
-                | Kind::StandardReply(_)
-                | Kind::WAllOps
-                | Kind::Kick
-                | Kind::ChangeMode
-                | Kind::ChangeTopic
-                | Kind::Invite
-                | Kind::RequestTopic => true,
-            }
-        }
-    }
-
     #[derive(
         Debug,
         Clone,

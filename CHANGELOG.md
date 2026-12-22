@@ -40,6 +40,8 @@ Changed:
 - Selecting a channel in channel discovery shows its history without joining
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
 - `mark_as_read.on_message` values renamed for clarity: `"focused"` → `"focused-buffer"` and `"open"` → `"open-buffers"`
+- `standard_reply_fail`, `standard_reply_warn`, and `standard_reply_note` theme keys have been renamed to `fail`, `warn`, and `note` respectively
+- Known error numeric messages have the `fail` theme applied to them
 
 Thanks:
 
