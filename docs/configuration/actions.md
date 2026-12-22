@@ -391,6 +391,19 @@ Action when clicking a focused buffer in the sidebar. `"close-pane"` will close 
 focused_buffer = "close-pane"
 ```
 
+### `middle_click`
+
+Action when middle-clicking a channel or query in the sidebar. `"close-buffer"` will close the channel (leaving it if joined) or query, the same as "Close channel" / "Close query" in the context menu. Middle-clicking a server or an internal buffer has no effect.
+
+```toml
+# Type: string
+# Values: "close-buffer"
+# Default: not set
+
+[actions.sidebar]
+middle_click = "close-buffer"
+```
+
 ### `cycle`
 
 How to cycle between buffers when using [cycle shortcuts](/configuration/keyboard#actions).  If set to `"skip-collapsed"` then buffers that are hidden because the server has been [collapsed](/configuration/servers#sidebar-visibility) will be skipped when cycling to the next/previous (unread) buffer.  If set to `"into-collapsed"` then cycling to the next/previous (unread) buffer will include buffers hidden because the server has been [collapsed](/configuration/servers#sidebar-visibility) (collapsed buffers with an open pane will be shown in the sidebar).

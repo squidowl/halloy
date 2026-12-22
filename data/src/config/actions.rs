@@ -55,6 +55,7 @@ pub struct Sidebar {
     pub internal: Option<BufferAction>,
     pub server: Option<BufferAction>,
     pub focused_buffer: Option<BufferFocusedAction>,
+    pub middle_click: Option<MiddleClickAction>,
     pub cycle: CycleAction,
 }
 
@@ -227,6 +228,12 @@ pub enum ImageClickAction {
     Preview,
 }
 
+#[derive(Debug, Copy, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MiddleClickAction {
+    CloseBuffer,
+}
+
 #[derive(Debug, Copy, Clone, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CycleAction {
@@ -238,5 +245,24 @@ pub enum CycleAction {
 impl CycleAction {
     pub fn include_collapsed(&self) -> bool {
         matches!(self, Self::IntoCollapsed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_middle_click_is_opt_in() {
+        let actions: Actions = toml::from_str("[sidebar]").unwrap();
+        assert!(actions.sidebar.middle_click.is_none());
+
+        let actions: Actions =
+            toml::from_str("[sidebar]\nmiddle_click = \"close-buffer\"")
+                .unwrap();
+        assert!(matches!(
+            actions.sidebar.middle_click,
+            Some(MiddleClickAction::CloseBuffer)
+        ));
     }
 }

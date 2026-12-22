@@ -2,6 +2,7 @@ use std::{convert, iter};
 
 use data::buffer::{Buffer, BufferRef};
 use data::client::{self, ClientsContext};
+use data::config::actions::MiddleClickAction;
 use data::config::server::SidebarVisibility;
 use data::config::sidebar::{InternalBuffer, PrimaryIcon, TypingBuffer};
 use data::config::{self, Config, sidebar};
@@ -1904,18 +1905,17 @@ fn upstream_buffer_button<'a>(
         base.into()
     };
 
-    // Middle-click closes channels and queries, matching the "Close channel"
-    // / "Close query" context menu entry
-    let base: Element<'a, Message> = if matches!(
-        buffer,
-        buffer::Upstream::Channel(_, _) | buffer::Upstream::Query(_, _)
-    ) {
-        mouse_area(base)
-            .on_middle_press(Message::Leave((*buffer).clone()))
-            .into()
-    } else {
-        base
-    };
+    let base: Element<'a, Message> =
+        match (config.actions.sidebar.middle_click, buffer) {
+            // Matches the "Close channel" / "Close query" context menu entry
+            (
+                Some(MiddleClickAction::CloseBuffer),
+                buffer::Upstream::Channel(_, _) | buffer::Upstream::Query(_, _),
+            ) => mouse_area(base)
+                .on_middle_press(Message::Leave((*buffer).clone()))
+                .into(),
+            _ => base,
+        };
 
     upstream_buffer_context_menu(
         context,
