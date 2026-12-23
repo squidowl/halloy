@@ -55,6 +55,7 @@ pub struct Buffer {
     pub mark_as_read: MarkAsRead,
     pub url: Url,
     pub line_spacing: u32,
+    pub bubble_messages: bool,
     pub scroll_position_on_open: ScrollPosition,
     #[serde(alias = "typing_indicator")]
     pub typing: Typing,

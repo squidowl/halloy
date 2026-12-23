@@ -30,7 +30,7 @@ use crate::buffer::message_focus::{
     FocusMenu, FocusedComponent, focus_menu_overlay, focus_outline,
 };
 use crate::buffer::scroll_view::keyed::{self, keyed};
-use crate::buffer::scroll_view::{LayoutMessage, Message};
+use crate::buffer::scroll_view::{BubblePosition, LayoutMessage, Message};
 use crate::widget::anchored_overlay::{self, anchored_overlay};
 use crate::widget::preview::preview_card_parts;
 use crate::widget::reaction_row::{has_visible_reactions, reaction_row};
@@ -1215,6 +1215,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         right_alignment_widths: Option<RightAlignmentWidths>,
         hide_timestamp: bool,
         hide_nickname: bool,
+        bubble_position: Option<BubblePosition>,
         visible_for_source: Option<
             &impl Fn(&Preview, &message::Source) -> bool,
         >,
@@ -1330,6 +1331,19 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         };
 
         let reply_nick_to_strip = self.reply_nick_to_strip(message);
+
+        let bubble_mode = bubble_position.is_some();
+
+        let is_own = bubble_mode
+            && match &message.inner.source {
+                message::Source::User(user) => self
+                    .our_nick
+                    .is_some_and(|our_nick| our_nick == user.nickname()),
+                _ => false,
+            };
+
+        // Hide own nicknames in own bubbles
+        let hide_nickname = hide_nickname || is_own;
 
         let (middle, content, after_content): (
             Option<Element<'a, Message>>,
@@ -1532,19 +1546,28 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
 
         let middle_is_some = middle.is_some();
 
-        let row = row![
-            prefixes,
-            timestamp,
-            if left_is_hidden {
-                let width = font::width_from_str(" ", &self.config.font);
+        let row = if bubble_mode {
+            // Bubble header line: nickname left, timestamp right
+            row![
+                middle.unwrap_or_else(|| selectable_text("").boxed()),
+                Space::new().width(iced::Length::Fill).boxed(),
+                timestamp.unwrap_or_else(|| selectable_text("" ).boxed()),
+            ]
+        } else {
+            row![
+                prefixes,
+                timestamp,
+                if left_is_hidden {
+                    let width = font::width_from_str(" ", &self.config.font);
 
-                Element::from(Space::new().width(width).boxed())
-            } else {
-                Element::from(selectable_text(" ").boxed())
-            },
-            middle,
-            middle_is_some.then_some(selectable_text(" ")),
-        ];
+                    Element::from(Space::new().width(width).boxed())
+                } else {
+                    Element::from(selectable_text(" ").boxed())
+                },
+                middle,
+                middle_is_some.then_some(selectable_text(" ")),
+            ]
+        };
 
         let content = if message_has_urls {
             let show_message_content = if hidden_fragments.is_empty() {
@@ -1629,6 +1652,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             column![content].extend(after_content).boxed()
         };
 
+
         let content = if focused_component.is_none_or(|focused_component| {
             matches!(focused_component, FocusedComponent::Link { .. })
         }) && let Some(focus_menu) = focus_menu
@@ -1643,7 +1667,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             content
         };
 
-        let message_element = if self.content_on_new_line(message) {
+        let message_element = if bubble_mode || self.content_on_new_line(message) {
             container(column![row, content]).boxed()
         } else {
             container(row![row, content]).boxed()
@@ -1655,6 +1679,88 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             hovered_reply,
         ) {
             column![reply_row, message_element].boxed()
+        } else {
+            message_element
+        };
+
+        // Bubble layout: own container shell for user messages
+        // (actions and server messages stay undecorated, like Goguma).
+        // Own messages: different tint + right-aligned bubble.
+        // Subtle timestamp top-right inside the bubble, 1px outline.
+        // Group spacing: 10px outer for First/Last/Single.
+        let message_element = if let Some(bubble_position) = bubble_position {
+            let bubble = container(message_element)
+                .padding(iced::Padding {
+                    top: 4.0,
+                    right: 10.0,
+                    bottom: 4.0,
+                    left: 6.0,
+                })
+                .style(move |theme: &Theme| {
+                    let styles = theme.styles();
+                    let background = styles.buffer.background;
+                    let tint = if is_own {
+                        styles.text.tertiary.color
+                    } else {
+                        styles.buffer.selection
+                    };
+
+                    container::Style {
+                        background: Some(iced::Color {
+                            a: background.a,
+                            r: background.r + (tint.r - background.r) * 0.7,
+                            g: background.g + (tint.g - background.g) * 0.7,
+                            b: background.b + (tint.b - background.b) * 0.7,
+                        }
+                        .into()),
+                        border: iced::border::Border {
+                            radius: 8.0.into(),
+                            width: 1.0,
+                            color: iced::Color {
+                                a: background.a,
+                                r: background.r + (tint.r - background.r) * 0.5,
+                                g: background.g + (tint.g - background.g) * 0.5,
+                                b: background.b + (tint.b - background.b) * 0.5,
+                            },
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }
+                })
+                .boxed();
+
+            let outer = match bubble_position {
+                BubblePosition::First => Some(iced::Padding {
+                    top: 10.0,
+                    ..Default::default()
+                }),
+                BubblePosition::Last => Some(iced::Padding {
+                    bottom: 10.0,
+                    ..Default::default()
+                }),
+                BubblePosition::Single => Some(iced::Padding {
+                    top: 10.0,
+                    bottom: 10.0,
+                    ..Default::default()
+                }),
+                BubblePosition::Middle => None,
+            };
+
+            let bubble = if let Some(padding) = outer {
+                container(bubble).padding(padding).boxed()
+            } else {
+                bubble
+            };
+
+            // Own messages: position the bubble right-aligned
+            if is_own {
+                container(bubble)
+                    .width(iced::Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .boxed()
+            } else {
+                bubble
+            }
         } else {
             message_element
         };

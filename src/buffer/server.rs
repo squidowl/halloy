@@ -89,7 +89,8 @@ pub fn view<'a>(
     let layout = move |message: &'a data::MessageDisplay,
                        right_alignment_widths: Option<RightAlignmentWidths>,
                        _,
-                       hide_nickname| {
+                       hide_nickname,
+                       _| {
         let link_entries = move |link: &message::Link| {
             context_menu::Entry::link_list(
                 link,

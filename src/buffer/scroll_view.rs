@@ -144,6 +144,18 @@ pub enum Event {
     FocusContextAction(context_menu::Message),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BubblePosition {
+    /// Single message of a group
+    Single,
+    /// First message of a group
+    First,
+    /// Middle message of a group
+    Middle,
+    /// Last message of a group
+    Last,
+}
+
 pub trait LayoutMessage<'a> {
     fn format(
         &self,
@@ -151,6 +163,7 @@ pub trait LayoutMessage<'a> {
         right_alignment_widths: Option<RightAlignmentWidths>,
         hide_timestamp: bool,
         hide_nickname: bool,
+        bubble_position: Option<BubblePosition>,
         visible_for_source: Option<
             &impl Fn(&Preview, &message::Source) -> bool,
         >,
@@ -170,6 +183,7 @@ where
         Option<RightAlignmentWidths>,
         bool,
         bool,
+        Option<BubblePosition>,
     ) -> Option<Element<'a, Message>>,
 {
     fn format(
@@ -178,6 +192,7 @@ where
         right_alignment_widths: Option<RightAlignmentWidths>,
         hide_timestamp: bool,
         hide_nickname: bool,
+        bubble_position: Option<BubblePosition>,
         _visible_for_source: Option<
             &impl Fn(&Preview, &message::Source) -> bool,
         >,
@@ -193,6 +208,7 @@ where
             right_alignment_widths,
             hide_timestamp,
             hide_nickname,
+            bubble_position,
         )
     }
 }
@@ -376,6 +392,8 @@ pub fn view<'a>(
     let limit = state.limit;
 
     let line_spacing = config.buffer.line_spacing;
+    let row_spacing =
+        if config.buffer.bubble_messages { 2 } else { line_spacing };
 
     // Only create widgets for messages near the viewport, use height
     // spacers for the rest so we don't lay out thousands of children.
@@ -615,23 +633,68 @@ pub fn view<'a>(
         |last_date: Option<Date>, messages: &[&'a data::MessageDisplay]| {
             messages
                 .iter()
+                .enumerate()
                 .scan(
                     Option::<&data::MessageDisplay>::None,
-                    |prev_message, message| {
-                        let hide_timestamp =
-                            if let HideConsecutiveEnabled::Enabled(duration) =
-                                config.buffer.timestamp.hide_consecutive.enabled
-                            {
-                                message.inner.reply_to.is_none()
-                                    && is_consecutive_user_message(
+                    |prev_message, (index, message)| {
+                        let bubble_position = if config.buffer.bubble_messages
+                            && matches!(
+                                message.inner.source,
+                                message::Source::User(_)
+                            )
+                            && message.inner.reply_to.is_none()
+                        {
+                            let prev_same = prev_message.is_some_and(
+                                |prev_message| {
+                                    is_consecutive_user_message(
                                         message,
-                                        *prev_message,
-                                        duration,
+                                        Some(prev_message),
+                                        None,
                                         config,
                                     )
-                            } else {
-                                false
-                            };
+                                },
+                            );
+
+                            let next_same = messages.get(index + 1).is_some_and(
+                                |next_message| {
+                                    next_message.inner.reply_to.is_none()
+                                        && is_consecutive_user_message(
+                                            next_message,
+                                            Some(*message),
+                                            None,
+                                            config,
+                                        )
+                                },
+                            );
+
+                            match (prev_same, next_same) {
+                                (true, true) => Some(BubblePosition::Middle),
+                                (true, false) => Some(BubblePosition::Last),
+                                (false, true) => Some(BubblePosition::First),
+                                (false, false) => Some(BubblePosition::Single),
+                            }
+                        } else {
+                            None
+                        };
+
+
+                        // Bubble mode: hide the timestamp from the row,
+                        // it is rendered as a subtle header inside the bubble
+                        let hide_timestamp = if bubble_position.is_some() {
+                            true
+                        } else if let HideConsecutiveEnabled::Enabled(duration) =
+                            config.buffer.timestamp.hide_consecutive.enabled
+                        {
+                            message.inner.reply_to.is_none()
+                                && is_consecutive_user_message(
+                                    message,
+                                    *prev_message,
+                                    duration,
+                                    config,
+                                )
+                        } else {
+                            false
+                        };
 
                         let hide_nickname =
                             if let HideConsecutiveEnabled::Enabled(duration) =
@@ -685,6 +748,7 @@ pub fn view<'a>(
                                     right_alignment_widths,
                                     hide_timestamp,
                                     hide_nickname,
+                                    bubble_position,
                                     visible_for_source.as_ref(),
                                     &state.visible_url_messages,
                                     state.hovered_preview,
@@ -891,7 +955,7 @@ pub fn view<'a>(
 
     if !old.is_empty() {
         content_column =
-            content_column.push(column(old).spacing(line_spacing).boxed());
+            content_column.push(column(old).spacing(row_spacing).boxed());
     }
 
     if let Some(divider) = divider {
@@ -901,7 +965,7 @@ pub fn view<'a>(
 
     if !new.is_empty() {
         content_column =
-            content_column.push(column(new).spacing(line_spacing).boxed());
+            content_column.push(column(new).spacing(row_spacing).boxed());
     }
 
     if let Some(bottom_spacer) = bottom_spacer {

@@ -42,7 +42,7 @@ pub fn view<'a>(
             0.0,
             config,
             theme,
-            move |message: &'a message::MessageDisplay, _, _, _| match &message
+            move |message: &'a message::MessageDisplay, _, _, _, _| match &message
                 .inner
                 .source
             {
