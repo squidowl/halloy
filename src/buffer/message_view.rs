@@ -1,6 +1,8 @@
+use std::iter;
+
 use data::buffer::{self, RightAlignmentWidths};
 use data::config::buffer::nickname::ShownStatus;
-use data::config::buffer::{CondensationIcon, Dimmed};
+use data::config::buffer::{CondensationIcon, Dimmed, MessageLayout};
 use data::config::preview::HideUrlCondition;
 use data::isupport::{CaseMap, PrefixMap};
 use data::message::{self, Searchable, Temporal};
@@ -36,9 +38,9 @@ use crate::widget::preview::preview_card_parts;
 use crate::widget::reaction_row::{has_visible_reactions, reaction_row};
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
-    Element, Marker, Renderer, decorate, message_content, message_marker,
-    notify_visibility, preview_content, reply_preview_content, selectable_text,
-    tooltip,
+    Column, Element, Marker, Renderer, bubble, decorate, message_content,
+    message_marker, notify_visibility, preview_content, reply_preview_content,
+    selectable_text, tooltip,
 };
 use crate::{Theme, font, icon, theme};
 
@@ -591,6 +593,7 @@ impl<'a> ChannelQueryLayout<'a> {
         nick_prefix_to_strip: Option<&str>,
         channels_context: &'a dyn context_menu::ChannelsContext,
         focused_component: Option<&FocusedComponent>,
+        bubbled: bool,
     ) -> (
         Option<Element<'a, Message>>,
         Element<'a, Message>,
@@ -825,7 +828,12 @@ impl<'a> ChannelQueryLayout<'a> {
                         tooltip::Position::Top,
                         self.theme,
                     ),
-                    self.reaction_row(&message.inner)
+                    // Reactions of bubbled messages are rendered below
+                    // the bubble instead, see reactions_row and
+                    // scroll_view.
+                    (!bubbled)
+                        .then(|| self.reaction_row(&message.inner))
+                        .flatten()
                         .into_iter()
                         .chain(not_sent_row)
                         .collect(),
@@ -1209,6 +1217,30 @@ impl<'a> ChannelQueryLayout<'a> {
 }
 
 impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
+    fn bubble_side(
+        &self,
+        message: &message::MessageDisplay,
+    ) -> Option<bubble::Side> {
+        if self.config.buffer.message_layout != MessageLayout::Bubbles {
+            return None;
+        }
+
+        let message::Source::User(user) = &message.inner.source else {
+            return None;
+        };
+
+        let is_own = message.inner.is_ours()
+            || self
+                .our_nick
+                .is_some_and(|our_nick| our_nick == user.nickname());
+
+        Some(if is_own {
+            bubble::Side::Own
+        } else {
+            bubble::Side::Other
+        })
+    }
+
     fn format(
         &self,
         message: &'a message::MessageDisplay,
@@ -1225,6 +1257,11 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         focused_component: Option<&FocusedComponent>,
         focus_menu: Option<&'a FocusMenu>,
     ) -> Option<Element<'a, Message>> {
+        let bubble_side = self.bubble_side(message);
+        // Bubbles have no columns to align
+        let right_alignment_widths =
+            right_alignment_widths.filter(|_| bubble_side.is_none());
+
         let mut prefixes: Option<Element<_>> = self.format_prefixes(message);
 
         if let Some(right_alignment_widths) = right_alignment_widths {
@@ -1238,8 +1275,14 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             ));
         }
 
-        let mut timestamp: Option<Element<_>> =
-            self.format_timestamp(message, hide_timestamp);
+        let mut timestamp: Option<Element<_>> = if bubble_side.is_some() {
+            // Shown once per group of bubbles, like the nickname
+            (!hide_nickname)
+                .then(|| self.format_timestamp(message, false))
+                .flatten()
+        } else {
+            self.format_timestamp(message, hide_timestamp)
+        };
 
         if let Some(right_alignment_widths) = right_alignment_widths {
             timestamp = Some(timestamp.map_or_else(
@@ -1345,6 +1388,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                 reply_nick_to_strip,
                 channels_context,
                 focused_component,
+                bubble_side.is_some(),
             )),
             message::Source::Server(server_message) => {
                 Some(self.format_server_message(
@@ -1532,36 +1576,85 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
 
         let middle_is_some = middle.is_some();
 
-        let row = row![
-            prefixes,
-            timestamp,
-            if left_is_hidden {
-                let width = font::width_from_str(" ", &self.config.font);
+        let show_message_content = if hidden_fragments.is_empty() {
+            true
+        } else if let message::Content::Fragments(fragments) =
+            &message.inner.content
+        {
+            fragments.iter().enumerate().any(|(index, fragment)| {
+                !hidden_fragments.contains(&index)
+                    && !fragment.as_str().trim_end().is_empty()
+            })
+        } else {
+            true
+        };
 
-                Element::from(Space::new().width(width).boxed())
+        let stacked = |children: Vec<Element<'a, Message>>, spacing: f32| {
+            if bubble_side.is_some() {
+                bubble::stack(children, spacing)
             } else {
-                Element::from(selectable_text(" ").boxed())
-            },
-            middle,
-            middle_is_some.then_some(selectable_text(" ")),
-        ];
+                Column::with_children(children).spacing(spacing).boxed()
+            }
+        };
+
+        // Everything but the content of the message. In a bubble that's a
+        // header, shown for the first message in a group of another user. The
+        // timestamp is at the right edge of the header, or of the content for
+        // our own messages.
+        let (row, content) = if let Some(side) = bubble_side {
+            let content = show_message_content.then_some(content);
+            let show_nickname = side == bubble::Side::Other && !hide_nickname;
+
+            if show_nickname {
+                let header = row![prefixes, middle].boxed();
+
+                (
+                    Some(match timestamp {
+                        Some(timestamp) => {
+                            bubble::with_trailing(header, timestamp)
+                        }
+                        None => header,
+                    }),
+                    content,
+                )
+            } else {
+                let content = match (prefixes, content) {
+                    (Some(prefixes), Some(content)) => {
+                        Some(bubble::stack(vec![prefixes, content], 0.0))
+                    }
+                    (prefixes, content) => prefixes.or(content),
+                };
+
+                let content = match timestamp {
+                    Some(timestamp) => Some(bubble::with_trailing(
+                        content.unwrap_or_else(|| Space::new().boxed()),
+                        timestamp,
+                    )),
+                    None => content,
+                };
+
+                (None, content)
+            }
+        } else {
+            let row = row![
+                prefixes,
+                timestamp,
+                if left_is_hidden {
+                    let width = font::width_from_str(" ", &self.config.font);
+
+                    Element::from(Space::new().width(width).boxed())
+                } else {
+                    Element::from(selectable_text(" ").boxed())
+                },
+                middle,
+                middle_is_some.then_some(selectable_text(" ")),
+            ];
+
+            (Some(row.boxed()), show_message_content.then_some(content))
+        };
 
         let content = if message_has_urls {
-            let show_message_content = if hidden_fragments.is_empty() {
-                true
-            } else if let message::Content::Fragments(fragments) =
-                &message.inner.content
-            {
-                fragments.iter().enumerate().any(|(index, fragment)| {
-                    !hidden_fragments.contains(&index)
-                        && !fragment.as_str().trim_end().is_empty()
-                })
-            } else {
-                true
-            };
-
-            let mut column =
-                column![show_message_content.then_some(content)].spacing(2);
+            let mut children = content.into_iter().collect::<Vec<_>>();
 
             // If the URL is hidden, we show focus on the preview widget, o
             // otherwise we focus the fragment.
@@ -1588,11 +1681,13 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
 
                     let selected = focused_preview_url == Some(*url);
 
-                    column = column.push(self.preview_row(
+                    children.push(self.preview_row(
                         message, preview, url, *index, is_hovered, selected,
                     ));
                 }
             }
+
+            let column = stacked(children, 2.0);
 
             if is_visible_url_message {
                 notify_visibility(
@@ -1620,13 +1715,13 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             }
             .boxed()
         } else {
-            content
+            content.unwrap_or_else(|| Space::new().boxed())
         };
 
         let content = if after_content.is_empty() {
             content
         } else {
-            column![content].extend(after_content).boxed()
+            stacked(iter::once(content).chain(after_content).collect(), 0.0)
         };
 
         let content = if focused_component.is_none_or(|focused_component| {
@@ -1643,23 +1738,45 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             content
         };
 
-        let message_element = if self.content_on_new_line(message) {
+        let message_element = if bubble_side.is_some() {
+            stacked(row.into_iter().chain([content]).collect(), 0.0)
+        } else if self.content_on_new_line(message) {
             container(column![row, content]).boxed()
         } else {
             container(row![row, content]).boxed()
         };
 
-        let message_element = if let Some(reply_row) = self.reply_line(
-            message,
-            right_alignment_middle_width,
-            hovered_reply,
-        ) {
-            column![reply_row, message_element].boxed()
+        // Reply previews of bubbled messages are rendered above the
+        // bubble instead, see reply_row and scroll_view.
+        let message_element = if bubble_side.is_none()
+            && let Some(reply_row) = self.reply_line(
+                message,
+                right_alignment_middle_width,
+                hovered_reply,
+                None,
+            ) {
+            stacked(vec![reply_row, message_element], 0.0)
         } else {
             message_element
         };
 
         Some(message_element)
+    }
+
+    fn reply_row(
+        &self,
+        message: &'a message::MessageDisplay,
+        side: bubble::Side,
+        hovered_reply: Option<history::Id>,
+    ) -> Option<Element<'a, Message>> {
+        self.reply_line(message, None, hovered_reply, Some(side))
+    }
+
+    fn reactions_row(
+        &self,
+        message: &'a message::MessageDisplay,
+    ) -> Option<Element<'a, Message>> {
+        self.reaction_row(&message.inner)
     }
 }
 
@@ -1691,12 +1808,16 @@ impl<'a> ChannelQueryLayout<'a> {
             .collect()
     }
 
-    /// Generates the reply line element to be used in buffers: `┌── ↩ alice: hi bob`
+    /// Generates the reply line element to be used in buffers: `┌── ↩ alice: hi bob`.
+    /// In bubble mode (`bubble_side`) the connector arm has no timestamp
+    /// indent and mirrors to the bubble's side, so it drops into the
+    /// bubble's near corner.
     fn reply_line(
         &self,
         message: &'a message::MessageDisplay,
         right_aligned_width: Option<f32>,
         hovered_reply: Option<history::Id>,
+        bubble_side: Option<bubble::Side>,
     ) -> Option<Element<'a, Message>> {
         message.inner.reply_to.as_ref()?;
 
@@ -1821,52 +1942,97 @@ impl<'a> ChannelQueryLayout<'a> {
             )
         };
 
-        let timestamp_width = self
-            .config
-            .buffer
-            .format_timestamp(&message.time().utc)
-            .map_or(0.0, |timestamp| {
-                font::width_from_str(&timestamp, &self.config.font)
-            });
-        let elbow_width = font::width_from_str("┌", &self.config.font);
+        let arm: Option<Element<'_, _>> = match bubble_side {
+            None => {
+                let timestamp_width = self
+                    .config
+                    .buffer
+                    .format_timestamp(&message.time().utc)
+                    .map_or(0.0, |timestamp| {
+                        font::width_from_str(&timestamp, &self.config.font)
+                    });
+                let elbow_width = font::width_from_str("┌", &self.config.font);
 
-        // right-aligned: fixed short arm offset to content column.
-        // left-aligned / top-aligned: arm spans from timestamp midpoint to its edge.
-        let (indent_width, arm_width) =
-            if let Some(nick_col_width) = right_aligned_width {
-                let arm_width = font::width_from_str("──", &self.config.font);
+                // right-aligned: fixed short arm offset to content column.
+                // left-aligned / top-aligned: arm spans from timestamp midpoint to its edge.
+                let (indent_width, arm_width) = if let Some(nick_col_width) =
+                    right_aligned_width
+                {
+                    let arm_width =
+                        font::width_from_str("──", &self.config.font);
 
-                (
-                    (timestamp_width + nick_col_width - arm_width).max(0.0),
-                    arm_width,
-                )
-            } else {
-                let indent_width = timestamp_width / 2.0;
-                (
-                    indent_width,
-                    (timestamp_width - indent_width - elbow_width).max(0.0),
-                )
-            };
-        let connector_width = elbow_width + arm_width;
-        let connector_height = text_size;
-        let arm: Element<'_, _> = row![
-            Space::new().width(indent_width),
-            stack![
-                container(rule::vertical(1).style(theme::rule::timestamp))
-                    .padding(padding::top(connector_height / 2.0))
+                    (
+                        (timestamp_width + nick_col_width - arm_width).max(0.0),
+                        arm_width,
+                    )
+                } else {
+                    let indent_width = timestamp_width / 2.0;
+                    (
+                        indent_width,
+                        (timestamp_width - indent_width - elbow_width).max(0.0),
+                    )
+                };
+                let connector_width = elbow_width + arm_width;
+                let connector_height = text_size;
+                let arm: Element<'_, _> = row![
+                    Space::new().width(indent_width),
+                    stack![
+                        container(
+                            rule::vertical(1).style(theme::rule::timestamp)
+                        )
+                        .padding(padding::top(connector_height / 2.0))
+                        .width(connector_width)
+                        .height(connector_height),
+                        container(
+                            rule::horizontal(1).style(theme::rule::timestamp)
+                        )
+                        .width(connector_width)
+                        .height(connector_height)
+                        .align_y(alignment::Vertical::Center),
+                    ]
                     .width(connector_width)
                     .height(connector_height),
-                container(rule::horizontal(1).style(theme::rule::timestamp))
-                    .width(connector_width)
-                    .height(connector_height)
-                    .align_y(alignment::Vertical::Center),
-            ]
-            .width(connector_width)
-            .height(connector_height),
-        ]
-        .spacing(0)
-        .align_y(iced::Alignment::Center)
-        .boxed();
+                ]
+                .spacing(0)
+                .align_y(iced::Alignment::Center)
+                .boxed();
+
+                Some(arm)
+            }
+            Some(side) => {
+                // Bubble mode: the connector drops from the preview down
+                // into the bubble's near corner — left elbow for foreign
+                // bubbles, mirrored right elbow for own ones. No
+                // timestamp indent, bubbles have no columns. Built as a
+                // plain row so the hook always sits on the bubble side
+                // of the preview, regardless of overlay semantics.
+                let line = container(
+                    rule::horizontal(1).style(theme::rule::timestamp),
+                )
+                .width(font::width_from_str("──", &self.config.font))
+                .height(text_size)
+                .align_y(alignment::Vertical::Top);
+                let hook =
+                    container(rule::vertical(1).style(theme::rule::timestamp))
+                        // Extends below the preview by the stack spacing,
+                        // so the hook touches the bubble's top edge.
+                        .height(text_size + bubble::SPACING);
+
+                // Shift the hook inward from the bubble's corner, so it
+                // looks like it emerges from the bubble's top edge.
+                let hook_inset = 12.0;
+                let arm: Element<'_, _> = match side {
+                    bubble::Side::Other => {
+                        row![Space::new().width(hook_inset), hook, line].boxed()
+                    }
+                    bubble::Side::Own => {
+                        row![line, hook, Space::new().width(hook_inset)].boxed()
+                    }
+                };
+
+                Some(arm)
+            }
+        };
 
         let delay = iced::time::Duration::from_millis(
             self.config.buffer.reply.tooltip.delay,
@@ -1932,9 +2098,19 @@ impl<'a> ChannelQueryLayout<'a> {
             interactive
         };
 
-        let element: Element<'_, _> = row![arm, interactive]
-            .spacing(font::width_from_str(" ", &self.config.font))
-            .boxed();
+        let element: Element<'_, _> = match (arm, bubble_side) {
+            // Own replies: preview text first, connector drops into the
+            // bubble's top right corner.
+            (Some(arm), Some(bubble::Side::Own)) => row![interactive, arm]
+                .spacing(font::width_from_str(" ", &self.config.font))
+                .align_y(iced::Alignment::Center)
+                .boxed(),
+            (Some(arm), _) => row![arm, interactive]
+                .spacing(font::width_from_str(" ", &self.config.font))
+                .align_y(iced::Alignment::Center)
+                .boxed(),
+            (None, _) => interactive,
+        };
 
         Some(element)
     }

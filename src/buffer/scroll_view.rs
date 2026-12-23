@@ -33,7 +33,7 @@ use super::message_focus::{
 };
 use super::{context_menu, input_view};
 use crate::widget::user_display::UserDisplay;
-use crate::widget::{Column, Element, Renderer, notify_visibility};
+use crate::widget::{Column, Element, Renderer, bubble, notify_visibility};
 use crate::{Theme, buffer, font, theme};
 
 const SCROLL_TO_TIMEOUT: Duration = Duration::from_millis(300);
@@ -53,6 +53,9 @@ pub enum ScrollToPosition {
     Top,
     Bottom,
 }
+
+/// Pause after which a bubble shows the nickname and timestamp again
+const BUBBLE_GROUP_PAUSE: SignedDuration = SignedDuration::from_mins(5);
 
 const HIGHLIGHT_HOLD_MS: u64 = 2000;
 const HIGHLIGHT_ALPHA_START: f32 = 1.0;
@@ -145,6 +148,33 @@ pub enum Event {
 }
 
 pub trait LayoutMessage<'a> {
+    /// The side of the bubble `message` is shown in, if any.
+    fn bubble_side(
+        &self,
+        _message: &data::MessageDisplay,
+    ) -> Option<bubble::Side> {
+        None
+    }
+
+    /// Reply preview for `message`, rendered above its bubble, outside of
+    /// it. `None` when the message has no reply or bubbles are disabled.
+    fn reply_row(
+        &self,
+        _message: &'a data::MessageDisplay,
+        _side: bubble::Side,
+        _hovered_reply: Option<history::Id>,
+    ) -> Option<Element<'a, Message>> {
+        None
+    }
+
+    /// Reactions for `message`, rendered below its bubble, outside of it.
+    fn reactions_row(
+        &self,
+        _message: &'a data::MessageDisplay,
+    ) -> Option<Element<'a, Message>> {
+        None
+    }
+
     fn format(
         &self,
         message: &'a data::MessageDisplay,
@@ -633,11 +663,35 @@ pub fn view<'a>(
                                 false
                             };
 
-                        let hide_nickname =
-                            if let HideConsecutiveEnabled::Enabled(duration) =
-                                config.buffer.nickname.hide_consecutive.enabled
-                            {
-                                !config.buffer.nickname.alignment.is_top()
+                        let bubble_side = formatter.bubble_side(message);
+
+                        // Bubbles of consecutive messages form a group. Replies
+                        // start a new one, as do messages on a new day (they
+                        // are preceded by a date separator).
+                        let continues_group = bubble_side.is_some()
+                            && message.inner.reply_to.is_none()
+                            && prev_message.is_some_and(|prev_message| {
+                                prev_message.inner.reply_to.is_none()
+                                    && formatter.bubble_side(prev_message)
+                                        == bubble_side
+                                    && message.time().system_date()
+                                        == prev_message.time().system_date()
+                            })
+                            && is_consecutive_user_message(
+                                message,
+                                *prev_message,
+                                Some(BUBBLE_GROUP_PAUSE),
+                                config,
+                            );
+
+                        let hide_nickname = if bubble_side.is_some() {
+                            continues_group
+                        } else if let HideConsecutiveEnabled::Enabled(
+                            duration,
+                        ) =
+                            config.buffer.nickname.hide_consecutive.enabled
+                        {
+                            !config.buffer.nickname.alignment.is_top()
                         && message.inner.reply_to.is_none()
                         && is_consecutive_user_message(
                             message,
@@ -659,9 +713,9 @@ pub fn view<'a>(
                                     &visible_for_source,
                                 )
                             }))
-                            } else {
-                                false
-                            };
+                        } else {
+                            false
+                        };
 
                         *prev_message = Some(message);
 
@@ -693,12 +747,17 @@ pub fn view<'a>(
                                     focused_component,
                                     focus_menu,
                                 )
-                                .map(|element| (message, element)),
+                                .map(|element| {
+                                    let bubble = bubble_side
+                                        .map(|side| (side, continues_group));
+
+                                    (message, bubble, element)
+                                }),
                         )
                     },
                 )
                 .flatten()
-                .scan(last_date, |last_date, (message, element)| {
+                .scan(last_date, |last_date, (message, bubble, element)| {
                     let date = message.time().system_date();
 
                     let is_new_day = last_date.is_none_or(|prev| date > prev);
@@ -767,6 +826,24 @@ pub fn view<'a>(
                         }
                     };
 
+                    let element = match bubble {
+                        Some((side, continues_group)) => bubble::bubble(
+                            side,
+                            continues_group,
+                            // The reply arm mirrors to the bubble's
+                            // side: left elbow for foreign bubbles,
+                            // right elbow for own ones.
+                            formatter.reply_row(
+                                message,
+                                side,
+                                state.hover_highlighted_message,
+                            ),
+                            formatter.reactions_row(message),
+                            element,
+                        ),
+                        None => element.boxed(),
+                    };
+
                     let content =
                         if is_new_day && config.buffer.date_separators.show {
                             column![
@@ -781,7 +858,7 @@ pub fn view<'a>(
                             ]
                             .boxed()
                         } else {
-                            element.boxed()
+                            element
                         };
 
                     Some(keyed::message(message, content))
