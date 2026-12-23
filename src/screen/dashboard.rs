@@ -1155,6 +1155,17 @@ impl Dashboard {
                             None,
                         );
                     }
+                    ChannelMonitor => {
+                        return (
+                            self.toggle_internal_buffer(
+                                clients,
+                                storage,
+                                config,
+                                buffer::Internal::ChannelMonitor,
+                            ),
+                            None,
+                        );
+                    }
                     ToggleFullscreen => {
                         return (
                             window::toggle_fullscreen(),
