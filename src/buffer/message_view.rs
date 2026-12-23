@@ -2000,44 +2000,28 @@ impl<'a> ChannelQueryLayout<'a> {
                 Some(arm)
             }
             Some(side) => {
-                // Bubble mode: the arm drops into the bubble's near corner —
-                // left elbow for foreign bubbles, mirrored right elbow for
-                // own ones. No timestamp indent, bubbles have no columns.
-                let arm_width = font::width_from_str("──", &self.config.font);
-                let connector_height = text_size;
-
-                let vertical =
-                    container(rule::vertical(1).style(theme::rule::timestamp))
-                        .padding(padding::top(connector_height / 2.0))
-                        .width(arm_width)
-                        .height(connector_height);
-                let vertical = match side {
-                    bubble::Side::Own => {
-                        vertical.align_x(alignment::Horizontal::Right).boxed()
-                    }
-                    bubble::Side::Other => vertical.boxed(),
-                };
-
-                let horizontal = container(
+                // Bubble mode: the connector drops from the preview down
+                // into the bubble's near corner — left elbow for foreign
+                // bubbles, mirrored right elbow for own ones. No
+                // timestamp indent, bubbles have no columns. Built as a
+                // plain row so the hook always sits on the bubble side
+                // of the preview, regardless of overlay semantics.
+                let line = container(
                     rule::horizontal(1).style(theme::rule::timestamp),
                 )
-                .width(arm_width)
-                .height(connector_height)
-                .align_y(alignment::Vertical::Center);
+                .width(font::width_from_str("──", &self.config.font))
+                .height(text_size)
+                .align_y(alignment::Vertical::Top);
+                let hook =
+                    container(rule::vertical(1).style(theme::rule::timestamp))
+                        .height(text_size);
 
-                let arm: Element<'_, _> = stack![vertical, horizontal]
-                    .width(arm_width)
-                    .height(connector_height)
-                    .boxed();
+                let arm: Element<'_, _> = match side {
+                    bubble::Side::Other => row![hook, line].boxed(),
+                    bubble::Side::Own => row![line, hook].boxed(),
+                };
 
-                Some(match side {
-                    bubble::Side::Other => {
-                        row![arm, Space::new().width(4)].boxed()
-                    }
-                    bubble::Side::Own => {
-                        row![Space::new().width(4), arm].boxed()
-                    }
-                })
+                Some(arm)
             }
         };
 
