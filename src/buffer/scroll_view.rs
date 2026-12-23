@@ -830,10 +830,12 @@ pub fn view<'a>(
                         Some((side, continues_group)) => bubble::bubble(
                             side,
                             continues_group,
+                            // No right-alignment widths: bubbles have
+                            // no timestamp/nick columns for the reply
+                            // arm to connect to.
                             formatter.reply_row(
                                 message,
-                                right_alignment_widths
-                                    .map(|widths| widths.middle),
+                                None,
                                 state.hover_highlighted_message,
                             ),
                             formatter.reactions_row(message),
