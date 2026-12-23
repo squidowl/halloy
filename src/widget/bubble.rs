@@ -62,22 +62,31 @@ pub fn bubble<'a, Message: 'a>(
     let content = match (reply, reactions) {
         (None, None) => bubble.boxed(),
         (reply, reactions) => {
-            let mut children = Vec::new();
+            // Reactions hang under the bubble's right edge: the stack
+            // measures the bubble first and gives the reactions row its
+            // width, where a filling container right-aligns the row —
+            // for both sides, so the anchor never flips.
+            let under = match reactions {
+                Some(reactions) => stack(
+                    vec![
+                        bubble.boxed(),
+                        container(reactions)
+                            .width(Length::Fill)
+                            .align_x(iced::alignment::Horizontal::Right)
+                            .boxed(),
+                    ],
+                    SPACING,
+                ),
+                None => bubble.boxed(),
+            };
 
-            if let Some(reply) = reply {
-                children.push(reply);
+            match reply {
+                Some(reply) => column![reply, under]
+                    .spacing(SPACING)
+                    .align_x(align)
+                    .boxed(),
+                None => under,
             }
-
-            children.push(bubble.boxed());
-
-            if let Some(reactions) = reactions {
-                children.push(reactions);
-            }
-
-            // Without this, the column aligns its children to the start,
-            // and bubbles with replies or reactions would stick to the
-            // left while their reply/reaction rows align to the side.
-            column(children).spacing(SPACING).align_x(align).boxed()
         }
     };
 
