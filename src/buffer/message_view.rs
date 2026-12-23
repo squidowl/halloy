@@ -2014,7 +2014,9 @@ impl<'a> ChannelQueryLayout<'a> {
                 .align_y(alignment::Vertical::Top);
                 let hook =
                     container(rule::vertical(1).style(theme::rule::timestamp))
-                        .height(text_size);
+                        // Extends below the preview by the stack spacing,
+                        // so the hook touches the bubble's top edge.
+                        .height(text_size + bubble::SPACING);
 
                 let arm: Element<'_, _> = match side {
                     bubble::Side::Other => row![hook, line].boxed(),

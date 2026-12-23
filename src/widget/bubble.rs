@@ -20,7 +20,7 @@ const MAX_WIDTH: f32 = 900.0;
 /// Space that is always kept free on the side opposite to the bubble.
 const OPPOSITE_MARGIN: f32 = 48.0;
 /// Space below each bubble.
-const SPACING: f32 = 3.0;
+pub(crate) const SPACING: f32 = 3.0;
 /// Additional space above the first bubble of a group.
 const GROUP_SPACING: f32 = 5.0;
 const TRAILING_SPACING: f32 = 12.0;
