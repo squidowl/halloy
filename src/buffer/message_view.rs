@@ -2089,9 +2089,19 @@ impl<'a> ChannelQueryLayout<'a> {
             interactive
         };
 
-        let element: Element<'_, _> = row![arm, interactive]
-            .spacing(font::width_from_str(" ", &self.config.font))
-            .boxed();
+        let element: Element<'_, _> = match (arm, bubble_side) {
+            // Own replies: preview text first, connector drops into the
+            // bubble's top right corner.
+            (Some(arm), Some(bubble::Side::Own)) => row![interactive, arm]
+                .spacing(font::width_from_str(" ", &self.config.font))
+                .align_y(iced::Alignment::Center)
+                .boxed(),
+            (Some(arm), _) => row![arm, interactive]
+                .spacing(font::width_from_str(" ", &self.config.font))
+                .align_y(iced::Alignment::Center)
+                .boxed(),
+            (None, _) => interactive,
+        };
 
         Some(element)
     }
