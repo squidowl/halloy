@@ -15,6 +15,7 @@ Added:
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
 - `buffer.message_layout` can be set to `"bubbles"` to show user messages as chat bubbles, with your own messages on the right
 - `bubble` and `bubble_self` theme keys to customize the bubble colors (with sensible defaults for the built-in themes)
+- New `channel_monitor` shortcut
 
 Fixed:
 
@@ -49,7 +50,7 @@ Thanks:
 
 - Contributions: @auronandace, @kasper93, @furudean, @rtmongold, @ransagy
 - Bug reports: @makoConstruct, steinex
-- Feature requests: @sebbu2, @Victorious3, @RoboDanjal
+- Feature requests: @sebbu2, @Victorious3, @RoboDanjal, @hulleyrob, Robbler
 
 # 2026.10.1 (2026-12-05)
 
