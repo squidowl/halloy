@@ -2018,9 +2018,16 @@ impl<'a> ChannelQueryLayout<'a> {
                         // so the hook touches the bubble's top edge.
                         .height(text_size + bubble::SPACING);
 
+                // Shift the hook inward from the bubble's corner, so it
+                // looks like it emerges from the bubble's top edge.
+                let hook_inset = 12.0;
                 let arm: Element<'_, _> = match side {
-                    bubble::Side::Other => row![hook, line].boxed(),
-                    bubble::Side::Own => row![line, hook].boxed(),
+                    bubble::Side::Other => {
+                        row![Space::new().width(hook_inset), hook, line].boxed()
+                    }
+                    bubble::Side::Own => {
+                        row![line, hook, Space::new().width(hook_inset)].boxed()
+                    }
                 };
 
                 Some(arm)
