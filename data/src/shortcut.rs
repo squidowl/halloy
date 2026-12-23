@@ -451,9 +451,9 @@ impl KeyBind {
     // Command + m is minimize in macOS
     default!(mark_as_read, "m", COMMAND | SHIFT);
     default!(config_editor_save, "s", COMMAND);
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     default!(quit_application, "q", CTRL);
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     default!(quit_application);
     #[cfg(target_os = "macos")]
     default!(open_config_editor, ",", COMMAND);
