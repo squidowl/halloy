@@ -161,7 +161,7 @@ pub trait LayoutMessage<'a> {
     fn reply_row(
         &self,
         _message: &'a data::MessageDisplay,
-        _right_alignment_middle_width: Option<f32>,
+        _side: bubble::Side,
         _hovered_reply: Option<history::Id>,
     ) -> Option<Element<'a, Message>> {
         None
@@ -830,12 +830,12 @@ pub fn view<'a>(
                         Some((side, continues_group)) => bubble::bubble(
                             side,
                             continues_group,
-                            // No right-alignment widths: bubbles have
-                            // no timestamp/nick columns for the reply
-                            // arm to connect to.
+                            // The reply arm mirrors to the bubble's
+                            // side: left elbow for foreign bubbles,
+                            // right elbow for own ones.
                             formatter.reply_row(
                                 message,
-                                None,
+                                side,
                                 state.hover_highlighted_message,
                             ),
                             formatter.reactions_row(message),

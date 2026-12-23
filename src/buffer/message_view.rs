@@ -1753,6 +1753,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                 message,
                 right_alignment_middle_width,
                 hovered_reply,
+                None,
             ) {
             stacked(vec![reply_row, message_element], 0.0)
         } else {
@@ -1765,10 +1766,10 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
     fn reply_row(
         &self,
         message: &'a message::MessageDisplay,
-        right_alignment_middle_width: Option<f32>,
+        side: bubble::Side,
         hovered_reply: Option<history::Id>,
     ) -> Option<Element<'a, Message>> {
-        self.reply_line(message, right_alignment_middle_width, hovered_reply)
+        self.reply_line(message, None, hovered_reply, Some(side))
     }
 
     fn reactions_row(
@@ -1807,12 +1808,16 @@ impl<'a> ChannelQueryLayout<'a> {
             .collect()
     }
 
-    /// Generates the reply line element to be used in buffers: `┌── ↩ alice: hi bob`
+    /// Generates the reply line element to be used in buffers: `┌── ↩ alice: hi bob`.
+    /// In bubble mode (`bubble_side`) the connector arm has no timestamp
+    /// indent and mirrors to the bubble's side, so it drops into the
+    /// bubble's near corner.
     fn reply_line(
         &self,
         message: &'a message::MessageDisplay,
         right_aligned_width: Option<f32>,
         hovered_reply: Option<history::Id>,
+        bubble_side: Option<bubble::Side>,
     ) -> Option<Element<'a, Message>> {
         message.inner.reply_to.as_ref()?;
 
@@ -1937,52 +1942,104 @@ impl<'a> ChannelQueryLayout<'a> {
             )
         };
 
-        let timestamp_width = self
-            .config
-            .buffer
-            .format_timestamp(&message.time().utc)
-            .map_or(0.0, |timestamp| {
-                font::width_from_str(&timestamp, &self.config.font)
-            });
-        let elbow_width = font::width_from_str("┌", &self.config.font);
+        let arm: Option<Element<'_, _>> = match bubble_side {
+            None => {
+                let timestamp_width = self
+                    .config
+                    .buffer
+                    .format_timestamp(&message.time().utc)
+                    .map_or(0.0, |timestamp| {
+                        font::width_from_str(&timestamp, &self.config.font)
+                    });
+                let elbow_width = font::width_from_str("┌", &self.config.font);
 
-        // right-aligned: fixed short arm offset to content column.
-        // left-aligned / top-aligned: arm spans from timestamp midpoint to its edge.
-        let (indent_width, arm_width) =
-            if let Some(nick_col_width) = right_aligned_width {
-                let arm_width = font::width_from_str("──", &self.config.font);
+                // right-aligned: fixed short arm offset to content column.
+                // left-aligned / top-aligned: arm spans from timestamp midpoint to its edge.
+                let (indent_width, arm_width) = if let Some(nick_col_width) =
+                    right_aligned_width
+                {
+                    let arm_width =
+                        font::width_from_str("──", &self.config.font);
 
-                (
-                    (timestamp_width + nick_col_width - arm_width).max(0.0),
-                    arm_width,
-                )
-            } else {
-                let indent_width = timestamp_width / 2.0;
-                (
-                    indent_width,
-                    (timestamp_width - indent_width - elbow_width).max(0.0),
-                )
-            };
-        let connector_width = elbow_width + arm_width;
-        let connector_height = text_size;
-        let arm: Element<'_, _> = row![
-            Space::new().width(indent_width),
-            stack![
-                container(rule::vertical(1).style(theme::rule::timestamp))
-                    .padding(padding::top(connector_height / 2.0))
+                    (
+                        (timestamp_width + nick_col_width - arm_width).max(0.0),
+                        arm_width,
+                    )
+                } else {
+                    let indent_width = timestamp_width / 2.0;
+                    (
+                        indent_width,
+                        (timestamp_width - indent_width - elbow_width).max(0.0),
+                    )
+                };
+                let connector_width = elbow_width + arm_width;
+                let connector_height = text_size;
+                let arm: Element<'_, _> = row![
+                    Space::new().width(indent_width),
+                    stack![
+                        container(
+                            rule::vertical(1).style(theme::rule::timestamp)
+                        )
+                        .padding(padding::top(connector_height / 2.0))
+                        .width(connector_width)
+                        .height(connector_height),
+                        container(
+                            rule::horizontal(1).style(theme::rule::timestamp)
+                        )
+                        .width(connector_width)
+                        .height(connector_height)
+                        .align_y(alignment::Vertical::Center),
+                    ]
                     .width(connector_width)
                     .height(connector_height),
-                container(rule::horizontal(1).style(theme::rule::timestamp))
-                    .width(connector_width)
+                ]
+                .spacing(0)
+                .align_y(iced::Alignment::Center)
+                .boxed();
+
+                Some(arm)
+            }
+            Some(side) => {
+                // Bubble mode: the arm drops into the bubble's near corner —
+                // left elbow for foreign bubbles, mirrored right elbow for
+                // own ones. No timestamp indent, bubbles have no columns.
+                let arm_width = font::width_from_str("──", &self.config.font);
+                let connector_height = text_size;
+
+                let vertical =
+                    container(rule::vertical(1).style(theme::rule::timestamp))
+                        .padding(padding::top(connector_height / 2.0))
+                        .width(arm_width)
+                        .height(connector_height);
+                let vertical = match side {
+                    bubble::Side::Own => {
+                        vertical.align_x(alignment::Horizontal::Right).boxed()
+                    }
+                    bubble::Side::Other => vertical.boxed(),
+                };
+
+                let horizontal = container(
+                    rule::horizontal(1).style(theme::rule::timestamp),
+                )
+                .width(arm_width)
+                .height(connector_height)
+                .align_y(alignment::Vertical::Center);
+
+                let arm: Element<'_, _> = stack![vertical, horizontal]
+                    .width(arm_width)
                     .height(connector_height)
-                    .align_y(alignment::Vertical::Center),
-            ]
-            .width(connector_width)
-            .height(connector_height),
-        ]
-        .spacing(0)
-        .align_y(iced::Alignment::Center)
-        .boxed();
+                    .boxed();
+
+                Some(match side {
+                    bubble::Side::Other => {
+                        row![arm, Space::new().width(4)].boxed()
+                    }
+                    bubble::Side::Own => {
+                        row![Space::new().width(4), arm].boxed()
+                    }
+                })
+            }
+        };
 
         let delay = iced::time::Duration::from_millis(
             self.config.buffer.reply.tooltip.delay,
