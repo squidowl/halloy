@@ -48,35 +48,6 @@ pub fn bubble<'a, Message: 'a>(
         .padding([4, 10])
         .style(move |theme| style(theme, side));
 
-    // Elements above and below the bubble align with its side, so that
-    // replies of own messages and their reactions sit on the right edge.
-    let align_edge = |element: Element<'a, Message>| match side {
-        Side::Other => element.boxed(),
-        Side::Own => container(element)
-            .width(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
-            .boxed(),
-    };
-
-    let content = match (reply, reactions) {
-        (None, None) => bubble.boxed(),
-        (reply, reactions) => {
-            let mut children = Vec::new();
-
-            if let Some(reply) = reply {
-                children.push(align_edge(reply));
-            }
-
-            children.push(bubble.boxed());
-
-            if let Some(reactions) = reactions {
-                children.push(align_edge(reactions));
-            }
-
-            column(children).spacing(SPACING).boxed()
-        }
-    };
-
     let (align, margin) = match side {
         Side::Other => (
             iced::alignment::Horizontal::Left,
@@ -86,6 +57,28 @@ pub fn bubble<'a, Message: 'a>(
             iced::alignment::Horizontal::Right,
             padding::left(OPPOSITE_MARGIN),
         ),
+    };
+
+    let content = match (reply, reactions) {
+        (None, None) => bubble.boxed(),
+        (reply, reactions) => {
+            let mut children = Vec::new();
+
+            if let Some(reply) = reply {
+                children.push(reply);
+            }
+
+            children.push(bubble.boxed());
+
+            if let Some(reactions) = reactions {
+                children.push(reactions);
+            }
+
+            // Without this, the column aligns its children to the start,
+            // and bubbles with replies or reactions would stick to the
+            // left while their reply/reaction rows align to the side.
+            column(children).spacing(SPACING).align_x(align).boxed()
+        }
     };
 
     container(content)
