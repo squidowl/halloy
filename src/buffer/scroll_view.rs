@@ -156,6 +156,17 @@ pub trait LayoutMessage<'a> {
         None
     }
 
+    /// Reply preview for `message`, rendered above its bubble, outside of
+    /// it. `None` when the message has no reply or bubbles are disabled.
+    fn reply_row(
+        &self,
+        _message: &'a data::MessageDisplay,
+        _right_alignment_middle_width: Option<f32>,
+        _hovered_reply: Option<history::Id>,
+    ) -> Option<Element<'a, Message>> {
+        None
+    }
+
     fn format(
         &self,
         message: &'a data::MessageDisplay,
@@ -808,9 +819,17 @@ pub fn view<'a>(
                     };
 
                     let element = match bubble {
-                        Some((side, continues_group)) => {
-                            bubble::bubble(side, continues_group, element)
-                        }
+                        Some((side, continues_group)) => bubble::bubble(
+                            side,
+                            continues_group,
+                            formatter.reply_row(
+                                message,
+                                right_alignment_widths
+                                    .map(|widths| widths.middle),
+                                state.hover_highlighted_message,
+                            ),
+                            element,
+                        ),
                         None => element.boxed(),
                     };
 

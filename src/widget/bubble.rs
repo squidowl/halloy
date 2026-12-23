@@ -6,7 +6,7 @@
 
 use iced::advanced::widget::{self, Operation, Tree};
 use iced::advanced::{Layout, Shell, layout, overlay, renderer};
-use iced::widget::container;
+use iced::widget::{column, container};
 use iced::{
     Color, Event, Length, Padding, Rectangle, Size, Vector, Widget, border,
     mouse, padding,
@@ -33,17 +33,36 @@ pub enum Side {
     Own,
 }
 
-/// Wraps a `message` in a bubble. Bubbles that continue a group, i.e. follow
-/// another one of the same user, are placed close to the previous one.
+/// Wraps a `message` in a bubble, with an optional reply preview rendered
+/// above it, outside of the bubble. Bubbles that continue a group, i.e.
+/// follow another one of the same user, are placed close to the previous one.
 pub fn bubble<'a, Message: 'a>(
     side: Side,
     continues_group: bool,
+    reply: Option<Element<'a, Message>>,
     message: impl Widget<Message, Theme, Renderer> + 'a,
 ) -> Element<'a, Message> {
     let bubble = container(message)
         .width(Length::Shrink.max(MAX_WIDTH))
         .padding([4, 10])
         .style(move |theme| style(theme, side));
+
+    let content = match reply {
+        Some(reply) => {
+            // Replies of own messages align with the right edge, next
+            // to their bubble.
+            let reply = match side {
+                Side::Other => reply.boxed(),
+                Side::Own => container(reply)
+                    .width(Length::Fill)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .boxed(),
+            };
+
+            column![reply, bubble].spacing(SPACING).boxed()
+        }
+        None => bubble.boxed(),
+    };
 
     let (align, margin) = match side {
         Side::Other => (
@@ -56,7 +75,7 @@ pub fn bubble<'a, Message: 'a>(
         ),
     };
 
-    container(bubble)
+    container(content)
         .width(Length::Fill)
         .align_x(align)
         .padding(Padding {

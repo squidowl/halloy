@@ -1739,17 +1739,29 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             container(row![row, content]).boxed()
         };
 
-        let message_element = if let Some(reply_row) = self.reply_line(
-            message,
-            right_alignment_middle_width,
-            hovered_reply,
-        ) {
+        // Reply previews of bubbled messages are rendered above the
+        // bubble instead, see reply_row and scroll_view.
+        let message_element = if bubble_side.is_none()
+            && let Some(reply_row) = self.reply_line(
+                message,
+                right_alignment_middle_width,
+                hovered_reply,
+            ) {
             stacked(vec![reply_row, message_element], 0.0)
         } else {
             message_element
         };
 
         Some(message_element)
+    }
+
+    fn reply_row(
+        &self,
+        message: &'a message::MessageDisplay,
+        right_alignment_middle_width: Option<f32>,
+        hovered_reply: Option<history::Id>,
+    ) -> Option<Element<'a, Message>> {
+        self.reply_line(message, right_alignment_middle_width, hovered_reply)
     }
 }
 
