@@ -102,9 +102,20 @@ fn style(theme: &Theme, side: Side) -> container::Style {
         a: background.a,
     };
 
+    // Dedicated theme colors take precedence. The tint mix is only a
+    // fallback for themes that don't define them; it's not guaranteed
+    // to be readable everywhere.
+    let color = match side {
+        Side::Other => styles.buffer.bubble,
+        Side::Own => styles.buffer.bubble_self,
+    };
+
+    let fill = color.unwrap_or_else(|| mix(amount));
+    let border = color.unwrap_or_else(|| mix(amount * 1.6));
+
     container::Style {
-        background: Some(mix(amount).into()),
-        border: border::rounded(8).width(1).color(mix(amount * 1.6)),
+        background: Some(fill.into()),
+        border: border::rounded(8).width(1).color(border),
         ..Default::default()
     }
 }
