@@ -167,6 +167,14 @@ pub trait LayoutMessage<'a> {
         None
     }
 
+    /// Reactions for `message`, rendered below its bubble, outside of it.
+    fn reactions_row(
+        &self,
+        _message: &'a data::MessageDisplay,
+    ) -> Option<Element<'a, Message>> {
+        None
+    }
+
     fn format(
         &self,
         message: &'a data::MessageDisplay,
@@ -828,6 +836,7 @@ pub fn view<'a>(
                                     .map(|widths| widths.middle),
                                 state.hover_highlighted_message,
                             ),
+                            formatter.reactions_row(message),
                             element,
                         ),
                         None => element.boxed(),

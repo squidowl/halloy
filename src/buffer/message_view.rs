@@ -593,6 +593,7 @@ impl<'a> ChannelQueryLayout<'a> {
         nick_prefix_to_strip: Option<&str>,
         channels_context: &'a dyn context_menu::ChannelsContext,
         focused_component: Option<&FocusedComponent>,
+        bubbled: bool,
     ) -> (
         Option<Element<'a, Message>>,
         Element<'a, Message>,
@@ -827,7 +828,12 @@ impl<'a> ChannelQueryLayout<'a> {
                         tooltip::Position::Top,
                         self.theme,
                     ),
-                    self.reaction_row(&message.inner)
+                    // Reactions of bubbled messages are rendered below
+                    // the bubble instead, see reactions_row and
+                    // scroll_view.
+                    (!bubbled)
+                        .then(|| self.reaction_row(&message.inner))
+                        .flatten()
                         .into_iter()
                         .chain(not_sent_row)
                         .collect(),
@@ -1382,6 +1388,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                 reply_nick_to_strip,
                 channels_context,
                 focused_component,
+                bubble_side.is_some(),
             )),
             message::Source::Server(server_message) => {
                 Some(self.format_server_message(
@@ -1762,6 +1769,13 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         hovered_reply: Option<history::Id>,
     ) -> Option<Element<'a, Message>> {
         self.reply_line(message, right_alignment_middle_width, hovered_reply)
+    }
+
+    fn reactions_row(
+        &self,
+        message: &'a message::MessageDisplay,
+    ) -> Option<Element<'a, Message>> {
+        self.reaction_row(&message.inner)
     }
 }
 

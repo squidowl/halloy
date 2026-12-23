@@ -40,6 +40,7 @@ pub fn bubble<'a, Message: 'a>(
     side: Side,
     continues_group: bool,
     reply: Option<Element<'a, Message>>,
+    reactions: Option<Element<'a, Message>>,
     message: impl Widget<Message, Theme, Renderer> + 'a,
 ) -> Element<'a, Message> {
     let bubble = container(message)
@@ -47,21 +48,33 @@ pub fn bubble<'a, Message: 'a>(
         .padding([4, 10])
         .style(move |theme| style(theme, side));
 
-    let content = match reply {
-        Some(reply) => {
-            // Replies of own messages align with the right edge, next
-            // to their bubble.
-            let reply = match side {
-                Side::Other => reply.boxed(),
-                Side::Own => container(reply)
-                    .width(Length::Fill)
-                    .align_x(iced::alignment::Horizontal::Right)
-                    .boxed(),
-            };
+    // Elements above and below the bubble align with its side, so that
+    // replies of own messages and their reactions sit on the right edge.
+    let align_edge = |element: Element<'a, Message>| match side {
+        Side::Other => element.boxed(),
+        Side::Own => container(element)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Right)
+            .boxed(),
+    };
 
-            column![reply, bubble].spacing(SPACING).boxed()
+    let content = match (reply, reactions) {
+        (None, None) => bubble.boxed(),
+        (reply, reactions) => {
+            let mut children = Vec::new();
+
+            if let Some(reply) = reply {
+                children.push(align_edge(reply));
+            }
+
+            children.push(bubble.boxed());
+
+            if let Some(reactions) = reactions {
+                children.push(align_edge(reactions));
+            }
+
+            column(children).spacing(SPACING).boxed()
         }
-        None => bubble.boxed(),
     };
 
     let (align, margin) = match side {
