@@ -123,8 +123,21 @@ fn style(theme: &Theme, side: Side) -> container::Style {
         Side::Own => styles.buffer.bubble_self,
     };
 
-    let fill = color.unwrap_or_else(|| mix(amount));
-    let border = color.unwrap_or_else(|| mix(amount * 1.6));
+    let (fill, border) = match color {
+        Some(fill) => {
+            // Derive a subtle outline from the fill color; the plain
+            // fallback differentiates via a stronger tint instead.
+            let border = Color {
+                r: fill.r + (background.r - fill.r) * 0.3,
+                g: fill.g + (background.g - fill.g) * 0.3,
+                b: fill.b + (background.b - fill.b) * 0.3,
+                a: fill.a,
+            };
+
+            (fill, border)
+        }
+        None => (mix(amount), mix(amount * 1.6)),
+    };
 
     container::Style {
         background: Some(fill.into()),
