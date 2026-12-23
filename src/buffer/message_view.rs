@@ -2,7 +2,7 @@ use std::iter;
 
 use data::buffer::{self, RightAlignmentWidths};
 use data::config::buffer::nickname::ShownStatus;
-use data::config::buffer::{CondensationIcon, Dimmed};
+use data::config::buffer::{CondensationIcon, Dimmed, MessageLayout};
 use data::config::preview::HideUrlCondition;
 use data::isupport::{CaseMap, PrefixMap};
 use data::message::{self, Searchable, Temporal};
@@ -1215,7 +1215,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         &self,
         message: &message::MessageDisplay,
     ) -> Option<bubble::Side> {
-        if !self.config.buffer.bubble_messages {
+        if self.config.buffer.message_layout != MessageLayout::Bubbles {
             return None;
         }
 

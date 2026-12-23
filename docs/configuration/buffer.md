@@ -2,17 +2,17 @@
 
 Buffer settings for Halloy.
 
-## `bubble_messages`
+## `message_layout`
 
-Show user messages as chat bubbles, with your own messages on the right. Consecutive messages from the same user are grouped, and only the first one shows the nickname and timestamp.
+Layout of user messages in buffers. `"traditional"` shows them as plain lines. `"bubbles"` aligns them as chat-style bubbles, with your own messages on the right. Consecutive messages from the same user are grouped, and only the first one shows the nickname and timestamp. Bubble colors can be customized with the `bubble` and `bubble_self` theme keys, see the [custom themes](../guides/custom-themes.md) guide.
 
 ```toml
-# Type: boolean
-# Values: true, false
-# Default: false
+# Type: string
+# Values: "traditional", "bubbles"
+# Default: "traditional"
 
 [buffer]
-bubble_messages = false
+message_layout = "traditional"
 ```
 
 ## `line_spacing`
