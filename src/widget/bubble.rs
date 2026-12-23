@@ -67,7 +67,7 @@ pub fn bubble<'a, Message: 'a>(
             // width, where a filling container right-aligns the row —
             // for both sides, so the anchor never flips.
             let under = match reactions {
-                Some(reactions) => stack(
+                Some(reactions) => stack_measured(
                     vec![
                         bubble.boxed(),
                         container(reactions)
@@ -160,6 +160,21 @@ pub fn stack<'a, Message: 'a>(
     .boxed()
 }
 
+/// Like [`stack`], but the children are measured with width compression
+/// forced on: filling children (a right-aligned reaction row) report
+/// their intrinsic width instead of inflating the stack to the full
+/// available width.
+pub fn stack_measured<'a, Message: 'a>(
+    children: Vec<Element<'a, Message>>,
+    spacing: f32,
+) -> Element<'a, Message> {
+    Bubble {
+        children,
+        arrangement: Arrangement::StackMeasured { spacing },
+    }
+    .boxed()
+}
+
 /// Places `trailing` at the right edge, next to `content`.
 pub fn with_trailing<'a, Message: 'a>(
     content: Element<'a, Message>,
@@ -174,6 +189,7 @@ pub fn with_trailing<'a, Message: 'a>(
 
 enum Arrangement {
     Stack { spacing: f32 },
+    StackMeasured { spacing: f32 },
     Trailing,
 }
 
@@ -212,9 +228,16 @@ impl<Message> iced::advanced::Widget<Message, Theme, Renderer>
         };
 
         tree.size = match self.arrangement {
-            Arrangement::Stack { spacing } => {
-                // Measure the widest child first if our width is up to us
-                let width = if compress {
+            Arrangement::Stack { spacing }
+            | Arrangement::StackMeasured { spacing } => {
+                // Measure the widest child first if our width is up to
+                // us, or when compression is forced on (filling children
+                // then report their intrinsic width).
+                let force_measure = matches!(
+                    self.arrangement,
+                    Arrangement::StackMeasured { .. }
+                );
+                let width = if compress || force_measure {
                     let limits = limits_for(limits.max.width, true);
 
                     self.children
