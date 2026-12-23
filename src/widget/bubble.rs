@@ -242,14 +242,18 @@ impl<Message> iced::advanced::Widget<Message, Theme, Renderer>
                     limits.max.width
                 };
 
-                content_tree.translation = Vector::ZERO;
-                trailing_tree.translation =
-                    Vector::new(width - trailing_tree.size.width, 0.0);
+                let height =
+                    content_tree.size.height.max(trailing_tree.size.height);
 
-                Size::new(
-                    width,
-                    content_tree.size.height.max(trailing_tree.size.height),
-                )
+                content_tree.translation = Vector::ZERO;
+                // Bottom-aligned, so that on multiline messages the
+                // timestamp sits at the end of the message.
+                trailing_tree.translation = Vector::new(
+                    width - trailing_tree.size.width,
+                    height - trailing_tree.size.height,
+                );
+
+                Size::new(width, height)
             }
         };
     }
