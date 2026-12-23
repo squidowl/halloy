@@ -13,6 +13,7 @@ Added:
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
+- `buffer.bubble_messages` shows user messages as chat bubbles, with your own messages on the right
 
 Fixed:
 

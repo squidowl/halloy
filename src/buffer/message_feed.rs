@@ -65,7 +65,7 @@ pub fn view<'a>(
     theme: &'a Theme,
     channels_context: &'a dyn context_menu::ChannelsContext,
 ) -> impl Widget<Message, Theme, Renderer> + 'a {
-    let layout = move |message: &'a data::MessageDisplay, _, _, _, _| {
+    let layout = move |message: &'a data::MessageDisplay, _, _, _| {
         let (message::Target::Highlights {
             server,
             channel,

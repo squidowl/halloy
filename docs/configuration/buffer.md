@@ -2,6 +2,19 @@
 
 Buffer settings for Halloy.
 
+## `bubble_messages`
+
+Show user messages as chat bubbles, with your own messages on the right. Consecutive messages from the same user are grouped, and only the first one shows the nickname and timestamp.
+
+```toml
+# Type: boolean
+# Values: true, false
+# Default: false
+
+[buffer]
+bubble_messages = false
+```
+
 ## `line_spacing`
 
 Setting to control spacing between messages in buffers

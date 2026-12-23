@@ -33,7 +33,7 @@ use super::message_focus::{
 };
 use super::{context_menu, input_view};
 use crate::widget::user_display::UserDisplay;
-use crate::widget::{Column, Element, Renderer, notify_visibility};
+use crate::widget::{Column, Element, Renderer, bubble, notify_visibility};
 use crate::{Theme, buffer, font, theme};
 
 const SCROLL_TO_TIMEOUT: Duration = Duration::from_millis(300);
@@ -53,6 +53,9 @@ pub enum ScrollToPosition {
     Top,
     Bottom,
 }
+
+/// Pause after which a bubble shows the nickname and timestamp again
+const BUBBLE_GROUP_PAUSE: SignedDuration = SignedDuration::from_mins(5);
 
 const HIGHLIGHT_HOLD_MS: u64 = 2000;
 const HIGHLIGHT_ALPHA_START: f32 = 1.0;
@@ -144,26 +147,21 @@ pub enum Event {
     FocusContextAction(context_menu::Message),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BubblePosition {
-    /// Single message of a group
-    Single,
-    /// First message of a group
-    First,
-    /// Middle message of a group
-    Middle,
-    /// Last message of a group
-    Last,
-}
-
 pub trait LayoutMessage<'a> {
+    /// The side of the bubble `message` is shown in, if any.
+    fn bubble_side(
+        &self,
+        _message: &data::MessageDisplay,
+    ) -> Option<bubble::Side> {
+        None
+    }
+
     fn format(
         &self,
         message: &'a data::MessageDisplay,
         right_alignment_widths: Option<RightAlignmentWidths>,
         hide_timestamp: bool,
         hide_nickname: bool,
-        bubble_position: Option<BubblePosition>,
         visible_for_source: Option<
             &impl Fn(&Preview, &message::Source) -> bool,
         >,
@@ -183,7 +181,6 @@ where
         Option<RightAlignmentWidths>,
         bool,
         bool,
-        Option<BubblePosition>,
     ) -> Option<Element<'a, Message>>,
 {
     fn format(
@@ -192,7 +189,6 @@ where
         right_alignment_widths: Option<RightAlignmentWidths>,
         hide_timestamp: bool,
         hide_nickname: bool,
-        bubble_position: Option<BubblePosition>,
         _visible_for_source: Option<
             &impl Fn(&Preview, &message::Source) -> bool,
         >,
@@ -208,7 +204,6 @@ where
             right_alignment_widths,
             hide_timestamp,
             hide_nickname,
-            bubble_position,
         )
     }
 }
@@ -392,8 +387,6 @@ pub fn view<'a>(
     let limit = state.limit;
 
     let line_spacing = config.buffer.line_spacing;
-    let row_spacing =
-        if config.buffer.bubble_messages { 2 } else { line_spacing };
 
     // Only create widgets for messages near the viewport, use height
     // spacers for the rest so we don't lay out thousands of children.
@@ -633,74 +626,53 @@ pub fn view<'a>(
         |last_date: Option<Date>, messages: &[&'a data::MessageDisplay]| {
             messages
                 .iter()
-                .enumerate()
                 .scan(
                     Option::<&data::MessageDisplay>::None,
-                    |prev_message, (index, message)| {
-                        let bubble_position = if config.buffer.bubble_messages
-                            && matches!(
-                                message.inner.source,
-                                message::Source::User(_)
-                            )
-                            && message.inner.reply_to.is_none()
-                        {
-                            let prev_same = prev_message.is_some_and(
-                                |prev_message| {
-                                    is_consecutive_user_message(
+                    |prev_message, message| {
+                        let hide_timestamp =
+                            if let HideConsecutiveEnabled::Enabled(duration) =
+                                config.buffer.timestamp.hide_consecutive.enabled
+                            {
+                                message.inner.reply_to.is_none()
+                                    && is_consecutive_user_message(
                                         message,
-                                        Some(prev_message),
-                                        None,
+                                        *prev_message,
+                                        duration,
                                         config,
                                     )
-                                },
+                            } else {
+                                false
+                            };
+
+                        let bubble_side = formatter.bubble_side(message);
+
+                        // Bubbles of consecutive messages form a group. Replies
+                        // start a new one, as do messages on a new day (they
+                        // are preceded by a date separator).
+                        let continues_group = bubble_side.is_some()
+                            && message.inner.reply_to.is_none()
+                            && prev_message.is_some_and(|prev_message| {
+                                prev_message.inner.reply_to.is_none()
+                                    && formatter.bubble_side(prev_message)
+                                        == bubble_side
+                                    && message.time().system_date()
+                                        == prev_message.time().system_date()
+                            })
+                            && is_consecutive_user_message(
+                                message,
+                                *prev_message,
+                                Some(BUBBLE_GROUP_PAUSE),
+                                config,
                             );
 
-                            let next_same = messages.get(index + 1).is_some_and(
-                                |next_message| {
-                                    next_message.inner.reply_to.is_none()
-                                        && is_consecutive_user_message(
-                                            next_message,
-                                            Some(*message),
-                                            None,
-                                            config,
-                                        )
-                                },
-                            );
-
-                            match (prev_same, next_same) {
-                                (true, true) => Some(BubblePosition::Middle),
-                                (true, false) => Some(BubblePosition::Last),
-                                (false, true) => Some(BubblePosition::First),
-                                (false, false) => Some(BubblePosition::Single),
-                            }
-                        } else {
-                            None
-                        };
-
-
-                        // Bubble mode: hide the timestamp from the row,
-                        // it is rendered as a subtle header inside the bubble
-                        let hide_timestamp = if bubble_position.is_some() {
-                            true
-                        } else if let HideConsecutiveEnabled::Enabled(duration) =
-                            config.buffer.timestamp.hide_consecutive.enabled
+                        let hide_nickname = if bubble_side.is_some() {
+                            continues_group
+                        } else if let HideConsecutiveEnabled::Enabled(
+                            duration,
+                        ) =
+                            config.buffer.nickname.hide_consecutive.enabled
                         {
-                            message.inner.reply_to.is_none()
-                                && is_consecutive_user_message(
-                                    message,
-                                    *prev_message,
-                                    duration,
-                                    config,
-                                )
-                        } else {
-                            false
-                        };
-
-                        let hide_nickname =
-                            if let HideConsecutiveEnabled::Enabled(duration) =
-                                config.buffer.nickname.hide_consecutive.enabled
-                            {
-                                !config.buffer.nickname.alignment.is_top()
+                            !config.buffer.nickname.alignment.is_top()
                         && message.inner.reply_to.is_none()
                         && is_consecutive_user_message(
                             message,
@@ -722,9 +694,9 @@ pub fn view<'a>(
                                     &visible_for_source,
                                 )
                             }))
-                            } else {
-                                false
-                            };
+                        } else {
+                            false
+                        };
 
                         *prev_message = Some(message);
 
@@ -748,7 +720,6 @@ pub fn view<'a>(
                                     right_alignment_widths,
                                     hide_timestamp,
                                     hide_nickname,
-                                    bubble_position,
                                     visible_for_source.as_ref(),
                                     &state.visible_url_messages,
                                     state.hovered_preview,
@@ -757,12 +728,17 @@ pub fn view<'a>(
                                     focused_component,
                                     focus_menu,
                                 )
-                                .map(|element| (message, element)),
+                                .map(|element| {
+                                    let bubble = bubble_side
+                                        .map(|side| (side, continues_group));
+
+                                    (message, bubble, element)
+                                }),
                         )
                     },
                 )
                 .flatten()
-                .scan(last_date, |last_date, (message, element)| {
+                .scan(last_date, |last_date, (message, bubble, element)| {
                     let date = message.time().system_date();
 
                     let is_new_day = last_date.is_none_or(|prev| date > prev);
@@ -831,6 +807,13 @@ pub fn view<'a>(
                         }
                     };
 
+                    let element = match bubble {
+                        Some((side, continues_group)) => {
+                            bubble::bubble(side, continues_group, element)
+                        }
+                        None => element.boxed(),
+                    };
+
                     let content =
                         if is_new_day && config.buffer.date_separators.show {
                             column![
@@ -845,7 +828,7 @@ pub fn view<'a>(
                             ]
                             .boxed()
                         } else {
-                            element.boxed()
+                            element
                         };
 
                     Some(keyed::message(message, content))
@@ -955,7 +938,7 @@ pub fn view<'a>(
 
     if !old.is_empty() {
         content_column =
-            content_column.push(column(old).spacing(row_spacing).boxed());
+            content_column.push(column(old).spacing(line_spacing).boxed());
     }
 
     if let Some(divider) = divider {
@@ -965,7 +948,7 @@ pub fn view<'a>(
 
     if !new.is_empty() {
         content_column =
-            content_column.push(column(new).spacing(row_spacing).boxed());
+            content_column.push(column(new).spacing(line_spacing).boxed());
     }
 
     if let Some(bottom_spacer) = bottom_spacer {
