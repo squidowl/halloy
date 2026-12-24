@@ -5,11 +5,11 @@ use iced::widget::text::Wrapping;
 use iced::widget::{
     Space, button, center, column, container, image, row, rule, text,
 };
-use iced::{Length, Task, alignment, clipboard};
+use iced::{Length, Task, Widget, alignment, clipboard};
 use tokio::time;
 
 use super::Message as ModalMessage;
-use crate::widget::{self, Element};
+use crate::widget::{self, Renderer};
 use crate::{Theme, font, icon, theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +96,7 @@ impl About {
         &'a self,
         font_config: &Font,
         theme: &'a Theme,
-    ) -> Element<'a, ModalMessage> {
+    ) -> impl Widget<ModalMessage, Theme, Renderer> + 'a {
         let logo = image(self.logo.clone()).width(128);
 
         let gpu_backend = self
@@ -190,10 +190,12 @@ impl About {
             )
             .align_x(alignment::Horizontal::Center)
             .width(Length::Fill)
+            .boxed()
         } else {
             container(text("Copy all"))
                 .align_x(alignment::Horizontal::Center)
                 .width(Length::Fill)
+                .boxed()
         };
 
         let copy_all = button(copy_all_content)
@@ -240,6 +242,5 @@ impl About {
 
         widget::modal::container(content, font_config)
             .style(theme::container::tooltip)
-            .into()
     }
 }

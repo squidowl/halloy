@@ -691,6 +691,7 @@ impl TryFrom<u16> for Numeric {
             381 => RPL_YOUREOPER,
             382 => RPL_REHASHING,
             391 => RPL_TIME,
+            396 => RPL_VISIBLEHOST,
             400 => ERR_UNKNOWNERROR,
             401 => ERR_NOSUCHNICK,
             402 => ERR_NOSUCHSERVER,
@@ -765,5 +766,162 @@ impl TryFrom<u16> for Numeric {
             908 => RPL_SASLMECHS,
             _ => return Err(()),
         })
+    }
+}
+
+impl Numeric {
+    pub fn is_error(&self) -> bool {
+        match self {
+            Numeric::ERR_ALREADYREGISTERED
+            | Numeric::ERR_BADCHANMASK
+            | Numeric::ERR_BADCHANNELKEY
+            | Numeric::ERR_BANNEDFROMCHAN
+            | Numeric::ERR_CANNOTSENDTOCHAN
+            | Numeric::ERR_CANTKILLSERVER
+            | Numeric::ERR_CHANNELISFULL
+            | Numeric::ERR_CHANOPRIVSNEEDED
+            | Numeric::ERR_ERRONEUSNICKNAME
+            | Numeric::ERR_HELPNOTFOUND
+            | Numeric::ERR_INPUTTOOLONG
+            | Numeric::ERR_INVALIDKEY
+            | Numeric::ERR_INVALIDMODEPARAM
+            | Numeric::ERR_INVITEONLYCHAN
+            | Numeric::ERR_MONLISTFULL
+            | Numeric::ERR_NEEDMOREPARAMS
+            | Numeric::ERR_NICKCOLLISION
+            | Numeric::ERR_NICKLOCKED
+            | Numeric::ERR_NICKNAMEINUSE
+            | Numeric::ERR_NOCHANMODES
+            | Numeric::ERR_NOMOTD
+            | Numeric::ERR_NONICKNAMEGIVEN
+            | Numeric::ERR_NOOPERHOST
+            | Numeric::ERR_NOORIGIN
+            | Numeric::ERR_NOPRIVILEGES
+            | Numeric::ERR_NOPRIVS
+            | Numeric::ERR_NORECIPIENT
+            | Numeric::ERR_NOSUCHCHANNEL
+            | Numeric::ERR_NOSUCHNICK
+            | Numeric::ERR_NOSUCHSERVER
+            | Numeric::ERR_NOTEXTTOSEND
+            | Numeric::ERR_NOTONCHANNEL
+            | Numeric::ERR_NOTREGISTERED
+            | Numeric::ERR_PASSWDMISMATCH
+            | Numeric::ERR_SASLABORTED
+            | Numeric::ERR_SASLALREADY
+            | Numeric::ERR_SASLFAIL
+            | Numeric::ERR_SASLTOOLONG
+            | Numeric::ERR_STARTTLS
+            | Numeric::ERR_TOOMANYCHANNELS
+            | Numeric::ERR_UMODEUNKNOWNFLAG
+            | Numeric::ERR_UNKNOWNCOMMAND
+            | Numeric::ERR_UNKNOWNERROR
+            | Numeric::ERR_UNKNOWNMODE
+            | Numeric::ERR_USERNOTINCHANNEL
+            | Numeric::ERR_USERONCHANNEL
+            | Numeric::ERR_USERSDONTMATCH
+            | Numeric::ERR_WASNOSUCHNICK
+            | Numeric::ERR_YOUREBANNEDCREEP => true,
+            Numeric::RPL_ADMINEMAIL
+            | Numeric::RPL_ADMINLOC1
+            | Numeric::RPL_ADMINLOC2
+            | Numeric::RPL_ADMINME
+            | Numeric::RPL_AWAY
+            | Numeric::RPL_BANLIST
+            | Numeric::RPL_BOUNCE
+            | Numeric::RPL_CHANNELMODEIS
+            | Numeric::RPL_CREATED
+            | Numeric::RPL_CREATIONTIME
+            | Numeric::RPL_ENDOFBANLIST
+            | Numeric::RPL_ENDOFEXCEPTLIST
+            | Numeric::RPL_ENDOFHELP
+            | Numeric::RPL_ENDOFINFO
+            | Numeric::RPL_ENDOFINVEXLIST
+            | Numeric::RPL_ENDOFINVITELIST
+            | Numeric::RPL_ENDOFLINKS
+            | Numeric::RPL_ENDOFMONLIST
+            | Numeric::RPL_ENDOFMOTD
+            | Numeric::RPL_ENDOFNAMES
+            | Numeric::RPL_ENDOFSTATS
+            | Numeric::RPL_ENDOFWHO
+            | Numeric::RPL_ENDOFWHOIS
+            | Numeric::RPL_ENDOFWHOWAS
+            | Numeric::RPL_EXCEPTLIST
+            | Numeric::RPL_GLOBALUSERS
+            | Numeric::RPL_HELPSTART
+            | Numeric::RPL_HELPTXT
+            | Numeric::RPL_INFO
+            | Numeric::RPL_INVEXLIST
+            | Numeric::RPL_INVITELIST
+            | Numeric::RPL_INVITING
+            | Numeric::RPL_ISUPPORT
+            | Numeric::RPL_KEYNOTSET
+            | Numeric::RPL_KEYVALUE
+            | Numeric::RPL_LINKS
+            | Numeric::RPL_LIST
+            | Numeric::RPL_LISTEND
+            | Numeric::RPL_LISTSTART
+            | Numeric::RPL_LOCALUSERS
+            | Numeric::RPL_LOGGEDIN
+            | Numeric::RPL_LOGGEDOUT
+            | Numeric::RPL_LUSERCHANNELS
+            | Numeric::RPL_LUSERCLIENT
+            | Numeric::RPL_LUSERME
+            | Numeric::RPL_LUSEROP
+            | Numeric::RPL_LUSERUNKNOWN
+            | Numeric::RPL_METADATASUBOK
+            | Numeric::RPL_METADATASUBS
+            | Numeric::RPL_METADATASYNCLATER
+            | Numeric::RPL_METADATAUNSUBOK
+            | Numeric::RPL_MONLIST
+            | Numeric::RPL_MONOFFLINE
+            | Numeric::RPL_MONONLINE
+            | Numeric::RPL_MOTD
+            | Numeric::RPL_MOTDSTART
+            | Numeric::RPL_MYINFO
+            | Numeric::RPL_NAMREPLY
+            | Numeric::RPL_NONE
+            | Numeric::RPL_NOTOPIC
+            | Numeric::RPL_NOWAWAY
+            | Numeric::RPL_REHASHING
+            | Numeric::RPL_SASLMECHS
+            | Numeric::RPL_SASLSUCCESS
+            | Numeric::RPL_SNOMASK
+            | Numeric::RPL_STARTTLS
+            | Numeric::RPL_STATSCOMMANDS
+            | Numeric::RPL_STATSUPTIME
+            | Numeric::RPL_TARGNOTIFY
+            | Numeric::RPL_TARGUMODEG
+            | Numeric::RPL_TIME
+            | Numeric::RPL_TOPIC
+            | Numeric::RPL_TOPICWHOTIME
+            | Numeric::RPL_TRYAGAIN
+            | Numeric::RPL_UMODEGMSG
+            | Numeric::RPL_UMODEIS
+            | Numeric::RPL_UNAWAY
+            | Numeric::RPL_USERHOST
+            | Numeric::RPL_VERSION
+            | Numeric::RPL_VISIBLEHOST
+            | Numeric::RPL_WELCOME
+            | Numeric::RPL_WHOISACCOUNT
+            | Numeric::RPL_WHOISACTUALLY
+            | Numeric::RPL_WHOISBOT
+            | Numeric::RPL_WHOISCERTFP
+            | Numeric::RPL_WHOISCHANNELS
+            | Numeric::RPL_WHOISHOST
+            | Numeric::RPL_WHOISIDLE
+            | Numeric::RPL_WHOISKEYVALUE
+            | Numeric::RPL_WHOISMODES
+            | Numeric::RPL_WHOISOPERATOR
+            | Numeric::RPL_WHOISREGNICK
+            | Numeric::RPL_WHOISSECURE
+            | Numeric::RPL_WHOISSERVER
+            | Numeric::RPL_WHOISSPECIAL
+            | Numeric::RPL_WHOISUSER
+            | Numeric::RPL_WHOREPLY
+            | Numeric::RPL_WHOSPCRPL
+            | Numeric::RPL_WHOWASUSER
+            | Numeric::RPL_YOUREOPER
+            | Numeric::RPL_YOURHOST => false,
+        }
     }
 }

@@ -413,8 +413,8 @@ mod test {
                             "5555:5555:0:55:5555:5555:5555:5555".into(),
                         ),
                     })),
-                    command: Command::Unknown(
-                        "396".to_string(),
+                    command: Command::Numeric(
+                        RPL_VISIBLEHOST,
                         vec![
                             "test".to_string(),
                             "user/test".to_string(),
@@ -520,6 +520,27 @@ mod test {
                         "ACCOUNT_REQUIRED".to_string(),
                         None,
                         "Authentication required".to_string(),
+                    ),
+                },
+            ),
+            (
+                Vec::from(b":test!test@5555:5555:0:55:5555:5555:5555:5555 789 test user/test :a truly unknown numeric\r\n"),
+                Message {
+                    tags: tags![],
+                    source: Some(Source::User(User {
+                        nickname: "test".into(),
+                        username: Some("test".into()),
+                        hostname: Some(
+                            "5555:5555:0:55:5555:5555:5555:5555".into(),
+                        ),
+                    })),
+                    command: Command::Unknown(
+                        "789".to_string(),
+                        vec![
+                            "test".to_string(),
+                            "user/test".to_string(),
+                            "a truly unknown numeric".to_string(),
+                        ],
                     ),
                 },
             ),

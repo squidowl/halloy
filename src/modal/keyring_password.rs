@@ -1,10 +1,10 @@
 use data::config;
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, text, text_input};
-use iced::{Length, Task, alignment};
+use iced::{Length, Task, Widget, alignment};
 
 use super::{Event, Message};
-use crate::widget::{self, Element};
+use crate::widget::{self, Renderer};
 use crate::{Theme, font, theme};
 
 #[derive(Debug)]
@@ -85,7 +85,7 @@ impl KeyringPassword {
         &'a self,
         font_config: &config::Font,
         theme: &Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let can_save = !self.password.is_empty() && !self.saving;
         let save = can_save.then_some(Message::KeyringPassword(Action::Save));
 
@@ -118,7 +118,8 @@ impl KeyringPassword {
                     .font_maybe(theme::font_style::error(theme).map(font::get))
                     .width(Length::Fill)
                     .wrapping(Wrapping::WordOrGlyph)
-                    .align_x(iced::widget::text::Alignment::Center),
+                    .align_x(iced::widget::text::Alignment::Center)
+                    .boxed(),
             );
         }
 
@@ -136,7 +137,8 @@ impl KeyringPassword {
                 .style(|theme, status| {
                     theme::button::secondary(theme, status, false)
                 })
-                .on_press_maybe(save),
+                .on_press_maybe(save)
+                .boxed(),
             )
             .push(
                 button(
@@ -149,11 +151,11 @@ impl KeyringPassword {
                 .style(|theme, status| {
                     theme::button::secondary(theme, status, false)
                 })
-                .on_press_maybe((!self.saving).then_some(Message::Cancel)),
+                .on_press_maybe((!self.saving).then_some(Message::Cancel))
+                .boxed(),
             );
 
         widget::modal::container(content, font_config)
             .style(theme::container::tooltip)
-            .into()
     }
 }

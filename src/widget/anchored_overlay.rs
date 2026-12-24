@@ -1,27 +1,27 @@
 use iced::advanced::{
-    Layout, Renderer as _, Shell, Widget, layout, overlay, renderer, widget,
+    Layout, Renderer as _, Shell, Widget as _, layout, overlay, renderer,
+    widget,
 };
-use iced::{Event, Length, Rectangle, Size, Vector, mouse};
+use iced::{Event, Length, Rectangle, Size, Vector, Widget, mouse};
 
 use super::{Element, Renderer};
 use crate::Theme;
 
 pub fn anchored_overlay<'a, Message: 'a>(
-    base: impl Into<Element<'a, Message>>,
-    overlay: impl Into<Element<'a, Message>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
+    overlay: impl Widget<Message, Theme, Renderer> + 'a,
     anchor: Anchor,
     offset: f32,
     // Emitted when a mouse press lands outside the overlay (e.g. to dismiss it).
     on_dismiss: Option<Box<dyn Fn() -> Message + 'a>>,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     AnchoredOverlay {
-        base: base.into(),
-        overlay: overlay.into(),
+        base: base.boxed(),
+        overlay: overlay.boxed(),
         anchor,
         offset,
         on_dismiss,
     }
-    .into()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -38,11 +38,11 @@ struct AnchoredOverlay<'a, Message> {
     on_dismiss: Option<Box<dyn Fn() -> Message + 'a>>,
 }
 
-impl<Message> Widget<Message, Theme, Renderer>
+impl<Message> widget::Widget<Message, Theme, Renderer>
     for AnchoredOverlay<'_, Message>
 {
     fn size(&self) -> Size<Length> {
-        self.base.as_widget().size()
+        self.base.size()
     }
 
     fn layout(
@@ -51,11 +51,7 @@ impl<Message> Widget<Message, Theme, Renderer>
         renderer: &Renderer,
         limits: &layout::Limits,
     ) {
-        self.base.as_widget_mut().layout(
-            &mut tree.children[0],
-            renderer,
-            limits,
-        );
+        self.base.layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
     }
 
@@ -69,7 +65,7 @@ impl<Message> Widget<Message, Theme, Renderer>
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget().draw(
+        self.base.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -92,7 +88,7 @@ impl<Message> Widget<Message, Theme, Renderer>
         renderer: &Renderer,
         operation: &mut dyn widget::Operation<()>,
     ) {
-        self.base.as_widget_mut().operate(
+        self.base.operate(
             &mut tree.children[0],
             layout,
             viewport,
@@ -111,7 +107,7 @@ impl<Message> Widget<Message, Theme, Renderer>
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget_mut().update(
+        self.base.update(
             &mut tree.children[0],
             event,
             layout,
@@ -130,7 +126,7 @@ impl<Message> Widget<Message, Theme, Renderer>
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        self.base.as_widget().mouse_interaction(
+        self.base.mouse_interaction(
             &tree.children[0],
             layout,
             cursor,
@@ -150,7 +146,7 @@ impl<Message> Widget<Message, Theme, Renderer>
     ) -> Vec<overlay::Element<'b, Message, Theme, Renderer>> {
         let (first, second) = tree.children.split_at_mut(1);
 
-        let base = self.base.as_widget_mut().overlay(
+        let base = self.base.overlay(
             &mut first[0],
             layout,
             renderer,
@@ -173,9 +169,7 @@ impl<Message> Widget<Message, Theme, Renderer>
             .width(Length::Fill)
             .height(Length::Fill);
 
-        self.overlay
-            .as_widget_mut()
-            .layout(&mut second[0], renderer, &limits);
+        self.overlay.layout(&mut second[0], renderer, &limits);
 
         let size = second[0].size;
         let translation = match self.anchor {
@@ -227,15 +221,6 @@ impl<Message> Widget<Message, Theme, Renderer>
     }
 }
 
-impl<'a, Message> From<AnchoredOverlay<'a, Message>> for Element<'a, Message>
-where
-    Message: 'a,
-{
-    fn from(anchored_overlay: AnchoredOverlay<'a, Message>) -> Self {
-        Element::new(anchored_overlay)
-    }
-}
-
 struct Overlay<'a, 'b, Message> {
     content: &'b mut Element<'a, Message>,
     tree: &'b mut widget::Tree,
@@ -256,7 +241,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer>
         cursor: mouse::Cursor,
     ) {
         renderer.with_layer(self.layout.bounds(), |renderer| {
-            self.content.as_widget().draw(
+            self.content.draw(
                 self.tree,
                 renderer,
                 theme,
@@ -273,7 +258,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer>
         renderer: &Renderer,
         operation: &mut dyn widget::Operation<()>,
     ) {
-        self.content.as_widget_mut().operate(
+        self.content.operate(
             self.tree,
             self.layout,
             &self.layout.bounds(),
@@ -303,7 +288,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer>
         let should_capture = matches!(event, Event::Mouse(_) | Event::Touch(_))
             && cursor.is_over(self.layout.bounds());
 
-        self.content.as_widget_mut().update(
+        self.content.update(
             self.tree,
             event,
             self.layout,
@@ -323,7 +308,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer>
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> iced::advanced::mouse::Interaction {
-        let interaction = self.content.as_widget().mouse_interaction(
+        let interaction = self.content.mouse_interaction(
             self.tree,
             self.layout,
             cursor,
@@ -344,7 +329,7 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer>
         &'c mut self,
         renderer: &Renderer,
     ) -> Vec<overlay::Element<'c, Message, Theme, Renderer>> {
-        self.content.as_widget_mut().overlay(
+        self.content.overlay(
             self.tree,
             self.layout,
             renderer,
@@ -354,3 +339,5 @@ impl<Message> overlay::Overlay<Message, Theme, Renderer>
         )
     }
 }
+
+impl<Message> widget::Meta for AnchoredOverlay<'_, Message> {}

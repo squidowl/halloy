@@ -2,11 +2,11 @@ use std::time::{Duration, Instant};
 
 use data::Image;
 use iced::widget::{button, center, column, container, row, space};
-use iced::{ContentFit, Length};
+use iced::{ContentFit, Length, Widget};
 
 use super::Message;
 use crate::widget::button::transparent_button;
-use crate::widget::{Element, image, tooltip};
+use crate::widget::{Element, Renderer, image, tooltip};
 use crate::{Theme, icon, image_animation, theme};
 
 pub fn view<'a>(
@@ -14,7 +14,7 @@ pub fn view<'a>(
     timer: &'a Option<Instant>,
     animation: Option<&'a image_animation::Animation>,
     theme: &'a Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     container(transparent_button(
         column![
             container(row![
@@ -31,8 +31,11 @@ pub fn view<'a>(
                                         Element::from(
                                             icon::checkmark()
                                                 .style(theme::text::success)
+                                                .boxed()
                                         ),
-                                    _ => Element::from(icon::file_transfer()),
+                                    _ => Element::from(
+                                        icon::file_transfer().boxed()
+                                    ),
                                 }
                             ))
                             .padding(5)
@@ -93,7 +96,7 @@ pub fn view<'a>(
             .padding(6),
             container(animation.map_or_else(
                 || image::from_data(data, false, ContentFit::Contain),
-                |animation| animation.view(data),
+                |animation| animation.view(data).boxed(),
             ))
             .padding(50)
             .center_x(Length::Fill)
@@ -102,5 +105,4 @@ pub fn view<'a>(
         ],
         Message::Cancel,
     ))
-    .into()
 }
