@@ -94,6 +94,41 @@ static USER_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
+// Scripts that are commonly written without spaces between words, or that
+// attach particles directly to a name (e.g. `meriともします`, `meri는`),
+// along with CJK and fullwidth punctuation (e.g. `。`, `、`, `！`)
+const UNSPACED_SCRIPTS: &str = r#"\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}\x{3000}-\x{303F}\x{FF01}-\x{FF0F}\x{FF1A}-\x{FF20}\x{FF5B}-\x{FF65}"#;
+
+// Fallback for text where `USER_REGEX` found no user: a nick may also start
+// or end where one of `UNSPACED_SCRIPTS` begins (the nick itself must not
+// contain those scripts, so that nicks written in them keep matching only
+// through `USER_REGEX`)
+static USER_SCRIPT_BOUNDARY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    RegexBuilder::new(concatcp!(
+        r#"(?i)(?:(?<!\w)|(?<=["#,
+        UNSPACED_SCRIPTS,
+        r#"]))([^"#,
+        NICK_CHARS_START_RESTRICTED,
+        NICK_CHARS_HIGHLIGHT_RESTRICTED,
+        UNSPACED_SCRIPTS,
+        r#"][^"#,
+        NICK_CHARS_CONTAIN_RESTRICTED,
+        NICK_CHARS_HIGHLIGHT_RESTRICTED,
+        UNSPACED_SCRIPTS,
+        r#"]*)(?:(?!\w)|(?=["#,
+        UNSPACED_SCRIPTS,
+        r#"]))"#,
+    ))
+    .build()
+    .unwrap()
+});
+
+static UNSPACED_SCRIPTS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
+    RegexBuilder::new(concatcp!("[", UNSPACED_SCRIPTS, "]"))
+        .build()
+        .unwrap()
+});
+
 // used for matching punctuation that are commonly used at the end of a word
 static EXCLUDED_TRAILING_CHARS_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     RegexBuilder::new(r#"(?i)([\.,:;?!]*)$"#).build().unwrap()
@@ -1941,6 +1976,7 @@ pub fn parse_fragments_with_highlights(
     (content_from_fragments(fragments), highlight_kind)
 }
 
+#[derive(Clone, Copy)]
 enum UserLookup<'a> {
     User(&'a User),
     Channel(Option<&'a ChannelUsers>),
@@ -2007,58 +2043,87 @@ fn parse_fragments_with_users_inner(
             Fragment::Text(text) if !has_users => {
                 Either::Right(iter::once(Fragment::Text(text)))
             }
-            Fragment::Text(text) => Either::Left(
-                parse_regex_fragments(
-                    &USER_REGEX,
-                    text,
-                    |text| {
-                        let nick = Nick::from_str(text, casemapping);
-                        let user = match users {
-                            UserLookup::Channel(channel_users) => {
-                                channel_users?.get_by_nick(&nick)
-                            }
-                            UserLookup::User(user) => {
-                                (*user.nickname() == nick).then_some(user)
-                            }
-                        }?;
-                        Some(Fragment::User(user.clone(), text.to_owned()))
-                    },
-                    |(re_match, text)| {
-                        // attempting to skip matching of abbreviations
-                        // skip if preceded by period: `.<match>`
-                        if re_match.start() > 0
-                            && text[..re_match.start()].ends_with('.')
+            Fragment::Text(text) => {
+                let fragments =
+                    parse_user_fragments(&USER_REGEX, text, users, casemapping);
+
+                // Retry leftover text at script boundaries, so nicks
+                // directly followed or preceded by e.g. Japanese text
+                // still match
+                Either::Left(fragments.into_iter().flat_map(move |fragment| {
+                    match fragment {
+                        Fragment::Text(text)
+                            if UNSPACED_SCRIPTS_REGEX
+                                .is_match(&text)
+                                .unwrap_or(false) =>
                         {
-                            return true;
+                            Either::Left(
+                                parse_user_fragments(
+                                    &USER_SCRIPT_BOUNDARY_REGEX,
+                                    text,
+                                    users,
+                                    casemapping,
+                                )
+                                .into_iter(),
+                            )
                         }
-                        // skip if followed by period and non-period/whitespace: `<match>.[^\S\.]`
-                        if text[re_match.end()..].starts_with('.')
-                            && text[re_match.end() + 1..]
-                                .chars()
-                                .next()
-                                .is_some_and(|c| !c.is_whitespace() && c != '.')
-                        {
-                            return true;
-                        }
-                        false
-                    },
-                    false,
-                    |matching: &str| {
-                        // extend filtering to strip possessives
-                        if let Some(stripped_matching) =
-                            matching.strip_suffix("'s")
-                        {
-                            Some((stripped_matching, Some("'s")))
-                        } else {
-                            Some((matching, None))
-                        }
-                    },
-                )
-                .into_iter(),
-            ),
+                        fragment => Either::Right(iter::once(fragment)),
+                    }
+                }))
+            }
             fragment => Either::Right(iter::once(fragment)),
         }
     })
+}
+
+fn parse_user_fragments(
+    regex: &Regex,
+    text: String,
+    users: UserLookup<'_>,
+    casemapping: isupport::CaseMap,
+) -> Vec<Fragment> {
+    parse_regex_fragments(
+        regex,
+        text,
+        |text| {
+            let nick = Nick::from_str(text, casemapping);
+            let user = match users {
+                UserLookup::Channel(channel_users) => {
+                    channel_users?.get_by_nick(&nick)
+                }
+                UserLookup::User(user) => {
+                    (*user.nickname() == nick).then_some(user)
+                }
+            }?;
+            Some(Fragment::User(user.clone(), text.to_owned()))
+        },
+        |(re_match, text)| {
+            // attempting to skip matching of abbreviations
+            // skip if preceded by period: `.<match>`
+            if re_match.start() > 0 && text[..re_match.start()].ends_with('.') {
+                return true;
+            }
+            // skip if followed by period and non-period/whitespace: `<match>.[^\S\.]`
+            if text[re_match.end()..].starts_with('.')
+                && text[re_match.end() + 1..]
+                    .chars()
+                    .next()
+                    .is_some_and(|c| !c.is_whitespace() && c != '.')
+            {
+                return true;
+            }
+            false
+        },
+        false,
+        |matching: &str| {
+            // extend filtering to strip possessives
+            if let Some(stripped_matching) = matching.strip_suffix("'s") {
+                Some((stripped_matching, Some("'s")))
+            } else {
+                Some((matching, None))
+            }
+        },
+    )
 }
 
 fn parse_fragments_inner<'a>(
@@ -4957,6 +5022,36 @@ mod tests {
                     Fragment::Text(" doesn't notice. ".into()),
                     Fragment::HighlightNick(User::from(Nick::from_str("Bob", casemapping)), "Bob".into()),
                     Fragment::Text("'s message".into()),
+                ]),
+            ),
+            (
+                (
+                    "meriともします、ありがとうGregさん。DaveとΣ-chanは말해요 Bob는 meri".to_string(),
+                    User::from(Nick::from_str("Steve", casemapping)),
+                    [
+                        "Greg",
+                        "Dave",
+                        "Bob",
+                        "meri",
+                        "Steve",
+                    ].into_iter().map(|nick| User::from(Nick::from_str(nick, casemapping))).collect::<ChannelUsers>(),
+                    target::Target::parse("#interesting", chantypes, statusmsg, casemapping),
+                    Nick::from_str("meri", casemapping),
+                    &Highlights {
+                        nickname: Nickname {exclude: None, include: None, case_insensitive: true},
+                        matches: vec![],
+                    },
+                ),
+                Some(vec![
+                    Fragment::HighlightNick(User::from(Nick::from_str("meri", casemapping)), "meri".into()),
+                    Fragment::Text("ともします、ありがとう".into()),
+                    Fragment::User(User::from(Nick::from_str("Greg", casemapping)), "Greg".into()),
+                    Fragment::Text("さん。".into()),
+                    Fragment::User(User::from(Nick::from_str("Dave", casemapping)), "Dave".into()),
+                    Fragment::Text("とΣ-chanは말해요 ".into()),
+                    Fragment::User(User::from(Nick::from_str("Bob", casemapping)), "Bob".into()),
+                    Fragment::Text("는 ".into()),
+                    Fragment::HighlightNick(User::from(Nick::from_str("meri", casemapping)), "meri".into()),
                 ]),
             ),
             (
