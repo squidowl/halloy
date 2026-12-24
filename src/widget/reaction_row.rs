@@ -8,7 +8,7 @@ use iced::Length::Fit;
 use iced::widget::text::LineHeight;
 pub use iced::widget::tooltip::Position;
 use iced::widget::{Space, button, container, row};
-use iced::{alignment, padding};
+use iced::{Widget, alignment, padding};
 use jiff::Timestamp;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -69,14 +69,15 @@ where
             let mut button_content = row![emoji];
             if react_count >= 2 {
                 button_content =
-                    button_content.push(Space::new().width(4)).push(
+                    button_content.push(Space::new().width(4).boxed()).push(
                         text(react_count.to_string())
                             .size(count_size)
-                            .style(theme::text::primary),
+                            .style(theme::text::primary)
+                            .boxed(),
                     );
             }
             let button_content: Element<'a, M> =
-                button_content.align_y(alignment::Vertical::Center).into();
+                button_content.align_y(alignment::Vertical::Center).boxed();
 
             let content: Element<'a, M> = button(button_content)
                 .padding([2, 6])
@@ -84,7 +85,7 @@ where
                 .style(move |theme, status| {
                     theme::button::secondary(theme, status, selected)
                 })
-                .into();
+                .boxed();
 
             let display_max = if nicks.len() == REACTION_TOOLTIP_MAX_NAMES + 1 {
                 REACTION_TOOLTIP_MAX_NAMES + 1
@@ -146,21 +147,21 @@ where
                         nick_element,
                         text(t).style(theme::text::secondary),
                     ]
-                    .into(),
+                    .boxed(),
                     None => nick_element,
                 });
 
                 // space between items (wrappable, so lines start on the next nick)
                 if position < total {
                     tooltip_nicks
-                        .push(text(" ").style(theme::text::secondary).into());
+                        .push(text(" ").style(theme::text::secondary).boxed());
                 }
             }
             if hidden_count > 0 {
                 tooltip_nicks.push(
                     text(format!("and {hidden_count} others…"))
                         .style(theme::text::secondary)
-                        .into(),
+                        .boxed(),
                 );
             }
             let tooltip_content = Row::from_iter(tooltip_nicks)
@@ -193,9 +194,9 @@ where
                     .style(theme::container::tooltip)
                     .padding(8)
                     .width(Fit.max(300)),
-                Position::Bottom,
             )
-            .into()
+            .position(Position::Bottom)
+            .boxed()
         })
     }))
     .padding(padding::all(0).top(2))
@@ -223,7 +224,7 @@ where
 
     let row = row.wrap();
 
-    container(row).into()
+    container(row).boxed()
 }
 
 // We need a deterministic order so that the UI elements don't move around.

@@ -1,14 +1,15 @@
 use data::Config;
 use iced::widget::{column, container, text};
-use iced::{Length, alignment};
+use iced::{Length, Widget, alignment};
 
+use crate::Theme;
 use crate::screen::dashboard::sidebar;
-use crate::widget::Element;
+use crate::widget::Renderer;
 
 pub fn view<'a, Message: 'a>(
     config: &'a Config,
     sidebar: &'a sidebar::Sidebar,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let arrow = if sidebar.hidden {
         ' '
     } else {
@@ -20,8 +21,7 @@ pub fn view<'a, Message: 'a>(
         }
     };
 
-    let content = column![]
-        .push(text(format!("{arrow} select buffer")))
+    let content = column![text(format!("{arrow} select buffer"))]
         .align_x(iced::Alignment::Center);
 
     container(content)
@@ -29,5 +29,4 @@ pub fn view<'a, Message: 'a>(
         .align_y(alignment::Vertical::Center)
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
 }

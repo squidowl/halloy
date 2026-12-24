@@ -2953,7 +2953,11 @@ fn source_and_target(
                 casemapping,
             ) {
                 target::Target::Channel(channel) => Some((
-                    Source::Server(None),
+                    Source::Server(Some(source::Server::new(
+                        Kind::StandardReply(StandardReply::Fail),
+                        None,
+                        None,
+                    ))),
                     Target::Channel { channel },
                     None,
                 )),
@@ -3021,6 +3025,15 @@ fn source_and_target(
 
             Some((Source::Server(None), target, None))
         }
+        Command::Numeric(numeric, _) if numeric.is_error() => Some((
+            Source::Server(Some(source::Server::new(
+                Kind::StandardReply(StandardReply::Fail),
+                None,
+                None,
+            ))),
+            Target::Server,
+            None,
+        )),
         // Server
         Command::PASS(_)
         | Command::CHGHOST(_, _)

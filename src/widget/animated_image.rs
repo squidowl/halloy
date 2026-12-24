@@ -4,13 +4,17 @@ use std::path::Path;
 use futures::channel::oneshot;
 use iced::advanced::image::{Id, Renderer as _};
 use iced::advanced::widget::{self, Operation};
-use iced::advanced::{Renderer as _, Shell, layout, renderer, shell};
+use iced::advanced::{
+    Renderer as _, Shell, Widget as _, layout, renderer, shell,
+};
 use iced::widget::image::{self, Allocation, Handle};
-use iced::{ContentFit, Event, Length, Rectangle, Size, Task, mouse};
+use iced::{ContentFit, Event, Length, Rectangle, Size, Task, Widget, mouse};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::{Element, decorate};
+use crate::Theme;
+use crate::widget::Renderer;
 
 pub mod hover;
 
@@ -145,7 +149,7 @@ pub fn view<'a, Message: 'a>(
     id: Uuid,
     path: &Path,
     still: Element<'a, Message>,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     viewer(
         still,
         Handle::from_path(path),
@@ -203,7 +207,7 @@ fn viewer<'a, Message: 'a>(
 
                 if let Some(dimensions) = dimensions {
                     state.dimensions = Some((source, dimensions));
-                    let size = inner.as_widget().size();
+                    let size = inner.size();
                     let dimensions = Size::new(
                         dimensions.width as f32,
                         dimensions.height as f32,
@@ -224,7 +228,7 @@ fn viewer<'a, Message: 'a>(
                         },
                     };
                 } else {
-                    inner.as_widget_mut().layout(tree, renderer, limits);
+                    inner.layout(tree, renderer, limits);
                 }
             },
         )
@@ -287,7 +291,7 @@ fn viewer<'a, Message: 'a>(
                 if !layout.bounds().intersects(viewport) {
                     state.frame = None;
                 }
-                inner.as_widget_mut().update(
+                inner.update(
                     tree, event, layout, cursor, renderer, shell, viewport,
                 );
             },
@@ -318,9 +322,7 @@ fn viewer<'a, Message: 'a>(
                     }
                     None => {}
                 }
-                inner
-                    .as_widget_mut()
-                    .operate(tree, layout, viewport, renderer, operation);
+                inner.operate(tree, layout, viewport, renderer, operation);
             },
         )
         .draw(
@@ -328,7 +330,7 @@ fn viewer<'a, Message: 'a>(
                   inner: &Element<'a, Message>,
                   tree: &widget::Tree,
                   renderer: &mut iced::Renderer,
-                  theme: &crate::Theme,
+                  theme: &Theme,
                   style: &renderer::Style,
                   layout: layout::Layout,
                   cursor: iced::mouse::Cursor,
@@ -349,11 +351,11 @@ fn viewer<'a, Message: 'a>(
                         1.0,
                     );
                 } else {
-                    inner.as_widget().draw(
+                    inner.draw(
                         tree, renderer, theme, style, layout, cursor, viewport,
                     );
                 }
             },
         )
-        .into()
+        .boxed()
 }

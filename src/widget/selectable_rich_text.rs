@@ -8,12 +8,14 @@ use iced::advanced::renderer::Quad;
 use iced::advanced::text::{self, Highlight, Paragraph, Span, Text};
 use iced::advanced::widget::Operation;
 use iced::advanced::widget::tree::{self, Tree};
-use iced::advanced::{Layout, Shell, Widget, layout, renderer};
-use iced::widget::container;
-use iced::widget::text::{IntoFragment as _, LineHeight, Shaping};
+use iced::advanced::{Layout, Shell, layout, renderer, widget};
+use iced::widget::text::{
+    IntoFragment as _, LineHeight, Shaping, Style as TextStyle, draw,
+};
+use iced::widget::{Space, container};
 use iced::{
     self, Background, Border, Color, Element, Event, Font, Length, Pixels,
-    Point, Rectangle, Shadow, Size, Vector, alignment, keyboard, mouse, widget,
+    Point, Rectangle, Shadow, Size, Vector, Widget, alignment, keyboard, mouse,
 };
 use itertools::Itertools;
 
@@ -228,14 +230,14 @@ where
                         context_menu::Anchor::Cursor,
                         context_menu::ToggleBehavior::KeepOpen,
                         None,
-                        widget::Space::new(),
+                        Space::new(),
                         move || link_entries(&entries_link),
                         move |entry, length| view(&link, entry, length),
                     )
-                    .into();
+                    .boxed();
                 }
 
-                widget::Space::new().into()
+                Space::new().boxed()
             })
             .collect();
 
@@ -412,7 +414,8 @@ impl Snapshot {
     }
 }
 
-impl<'a, Message, Link, Entry, Theme, Renderer> Widget<Message, Theme, Renderer>
+impl<'a, Message, Link, Entry, Theme, Renderer>
+    widget::Widget<Message, Theme, Renderer>
     for Rich<'a, Message, Link, Entry, Theme, Renderer>
 where
     Message: 'a,
@@ -730,7 +733,7 @@ where
                             .zip(tree.children.get_mut(index))
                     })
                 {
-                    menu.as_widget_mut().update(
+                    menu.update(
                         child, event, layout, cursor, renderer, shell, viewport,
                     );
                 }
@@ -922,12 +925,16 @@ where
             }
         }
 
-        widget::text::draw(
+        draw(
             renderer,
             defaults,
             bounds,
             &state.paragraph,
-            widget::text::Style { color: style.color },
+            TextStyle {
+                color: style.color,
+                selection: None,
+            },
+            style.selection_color,
             viewport,
         );
     }
@@ -986,8 +993,7 @@ where
         for (menu, child) in
             self.context_menus.iter_mut().zip(&mut tree.children)
         {
-            menu.as_widget_mut()
-                .operate(child, layout, viewport, renderer, operation);
+            menu.operate(child, layout, viewport, renderer, operation);
         }
     }
 
@@ -1005,7 +1011,7 @@ where
             .iter_mut()
             .zip(&mut tree.children)
             .flat_map(|(menu, child)| {
-                menu.as_widget_mut().overlay(
+                menu.overlay(
                     child,
                     layout,
                     renderer,
@@ -1137,21 +1143,11 @@ where
     }
 }
 
-impl<'a, Message, Link, Entry, Theme, Renderer>
-    From<Rich<'a, Message, Link, Entry, Theme, Renderer>>
-    for Element<'a, Message, Theme, Renderer>
+impl<'a, Message, Link, Entry, Theme, Renderer> widget::Meta
+    for Rich<'a, Message, Link, Entry, Theme, Renderer>
 where
-    Message: 'a,
     Link: self::Link + 'static,
-    Entry: 'a,
-    Theme: 'a + container::Catalog + context_menu::Catalog + Catalog,
-    <Theme as container::Catalog>::Class<'a>:
-        From<container::StyleFn<'a, Theme>>,
-    Renderer: text::Renderer + 'a,
+    Theme: Catalog,
+    Renderer: text::Renderer,
 {
-    fn from(
-        text: Rich<'a, Message, Link, Entry, Theme, Renderer>,
-    ) -> Element<'a, Message, Theme, Renderer> {
-        Element::new(text)
-    }
 }

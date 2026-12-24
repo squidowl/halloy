@@ -4,9 +4,10 @@ pub mod redaction;
 use std::borrow::Cow;
 
 use data::{Config, message};
-use iced::Task;
+use iced::{Task, Widget};
 
-use crate::widget::Element;
+use crate::Theme;
+use crate::widget::Renderer;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Modal {
@@ -58,14 +59,17 @@ impl Modal {
         }
     }
 
-    pub fn view<'a>(&'a self, config: &'a Config) -> Element<'a, Message> {
+    pub fn view<'a>(
+        &'a self,
+        config: &'a Config,
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         match self {
             Modal::AddReaction(state) => {
-                reaction::view(state, config).map(Message::Reaction)
+                reaction::view(state, config).map(Message::Reaction).boxed()
             }
-            Modal::RedactReason(state) => {
-                redaction::view(state, config).map(Message::Redaction)
-            }
+            Modal::RedactReason(state) => redaction::view(state, config)
+                .map(Message::Redaction)
+                .boxed(),
         }
     }
 

@@ -22,15 +22,17 @@ use data::target::{self, Target};
 use data::user::{ChannelUsers, Nick};
 use data::{Config, User, command, message, metadata, shortcut};
 use iced::Length::Fit;
-use iced::advanced::widget::Tree;
-use iced::advanced::{Layout, Shell, mouse};
+use iced::advanced::widget::{self, Tree};
+use iced::advanced::{Layout, Shell, Widget as _, mouse};
 use iced::keyboard::{Key, key};
 use iced::widget::text::{self, Wrapping};
 use iced::widget::{
-    self, Space, button, center, column, container, mouse_area, operation, row,
-    rule, text_editor,
+    Space, button, center, column, container, mouse_area, operation, row, rule,
+    text_editor,
 };
-use iced::{Alignment, Length, Task, clipboard, event, keyboard, padding};
+use iced::{
+    Alignment, Length, Task, Widget, clipboard, event, keyboard, padding,
+};
 use itertools::Itertools;
 use jiff::SignedDuration;
 use tokio::time;
@@ -42,7 +44,7 @@ use super::message_focus::FocusDirection;
 use crate::widget::key_press::is_numpad;
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
-    Element, Renderer, Text, anchored_overlay, context_menu, decorate,
+    Element, Renderer, Row, Text, anchored_overlay, context_menu, decorate,
     double_pass, reply_preview_content, text, text_editor_key_bindings,
     tooltip,
 };
@@ -228,7 +230,7 @@ pub fn view<'a>(
     config: &'a Config,
     theme: &'a Theme,
     filehost_url: Option<&'a str>,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     const INPUT_ROW_SPACING: u32 = 4;
 
     let max_lines = composer_max_lines(
@@ -368,7 +370,6 @@ pub fn view<'a>(
             };
 
             inner
-                .as_widget_mut()
                 .update(tree, event, layout, cursor, renderer, shell, viewport);
         },
     );
@@ -404,7 +405,7 @@ pub fn view<'a>(
                     .width(length)
                     .padding(config.context_menu.padding.entry)
                     .on_press_maybe(message)
-                    .into()
+                    .boxed()
                 };
 
             match menu {
@@ -444,7 +445,7 @@ pub fn view<'a>(
             }
         },
     )
-    .into();
+    .boxed();
 
     let maybe_upload_spinner: Option<crate::widget::Element<'a, Message>> =
         (filehost_url.is_some() && state.uploading > 0).then(|| {
@@ -453,7 +454,7 @@ pub fn view<'a>(
                     crate::icon::cancel()
                         .size(15)
                         .style(theme::text::error)
-                        .into()
+                        .boxed()
                 } else {
                     let t = state.upload_anim * std::f32::consts::TAU;
                     let spinner = crate::icon::spinner(t + 0.4 * t.sin());
@@ -461,9 +462,9 @@ pub fn view<'a>(
                         row![spinner, text(state.uploading).size(12)]
                             .align_y(iced::Alignment::Center)
                             .spacing(2)
-                            .into()
+                            .boxed()
                     } else {
-                        spinner.into()
+                        spinner.boxed()
                     }
                 };
             let width = if state.uploading > 1 { 28 } else { 23 };
@@ -517,7 +518,7 @@ pub fn view<'a>(
     });
 
     let input_row = container(
-        row![]
+        Row::new()
             .extend(maybe_our_user(our_user, joined, registry, config, theme))
             .push(wrapped_input)
             .extend(maybe_upload_spinner.into_iter().chain(maybe_upload_button))
@@ -536,7 +537,7 @@ pub fn view<'a>(
         if let Some((channel, client::ChannelState::Parted)) = channel {
             join_banner(channel, config)
         } else {
-            column![].into()
+            Space::new().boxed()
         };
 
     let styled_input = container(column![join_banner, input_row])
@@ -546,7 +547,7 @@ pub fn view<'a>(
         if let Some(bar) = maybe_reply_bar {
             bar
         } else {
-            row![].into()
+            Space::new().boxed()
         },
         styled_input
     ]
@@ -575,11 +576,11 @@ pub fn view<'a>(
             ]
             .padding([0, 8])
             .spacing(4)
-            .into()
+            .boxed()
         };
 
         let overlay = double_pass(
-            row![]
+            Row::new()
                 .extend(maybe_our_user(
                     our_user, joined, registry, config, theme,
                 ))
@@ -595,9 +596,10 @@ pub fn view<'a>(
             4.0,
             None,
         )
+        .boxed()
     } else {
         // Wrap in column so iced can track content properly
-        column![content].into()
+        column![content].boxed()
     }
 }
 
@@ -638,8 +640,8 @@ fn maybe_our_user<'a>(
                         config,
                     ))
                     .padding(padding::right(4))
-                    .into(),
-                    rule::vertical(1.0).into(),
+                    .boxed(),
+                    rule::vertical(1.0).boxed(),
                 ]
             })
             .unwrap_or_default()
@@ -694,7 +696,7 @@ fn reply_bar<'a>(
                         keyboard::Modifiers::default()
                     ))
                 )),
-                widget::tooltip::Position::Top,
+                tooltip::Position::Top,
                 theme,
             )
         ]
@@ -702,7 +704,7 @@ fn reply_bar<'a>(
         .align_y(Alignment::Center),
     )
     .padding([2, 8])
-    .into()
+    .boxed()
 }
 
 fn join_banner<'a>(
@@ -738,7 +740,7 @@ fn join_banner<'a>(
         rule::horizontal(1.0).style(theme::rule::primary),
     ];
 
-    container(banner).padding([0, 1]).into()
+    container(banner).padding([0, 1]).boxed()
 }
 
 fn notice_view<'a, 'b, Message: 'a>(
@@ -755,7 +757,7 @@ fn notice_view<'a, 'b, Message: 'a>(
     })
     .padding(8)
     .style(theme::container::tooltip)
-    .into()
+    .boxed()
 }
 
 #[derive(Debug, Clone)]

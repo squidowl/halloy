@@ -7,10 +7,10 @@ use iced::widget::text::highlighter::Style;
 use iced::widget::{
     self, Space, column, container, operation, row, rule, text, text_editor,
 };
-use iced::{Length, Task, highlighter, padding};
+use iced::{Length, Task, Widget, highlighter, padding};
 
 use crate::appearance::theme;
-use crate::widget::{Element, text_editor_key_bindings, tooltip};
+use crate::widget::{Element, Renderer, text_editor_key_bindings, tooltip};
 use crate::{Theme, font, icon};
 
 #[derive(Debug, Clone)]
@@ -276,7 +276,7 @@ pub fn view<'a>(
     state: &'a ConfigEditor,
     config: &'a Config,
     theme: &'a Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let file_path = text(format!("{}", Config::path().display()))
         .style(theme::text::secondary)
         .font_maybe(theme::font_style::secondary(theme).map(font::get));
@@ -319,7 +319,7 @@ pub fn view<'a>(
             .font_maybe(theme::font_style::secondary(theme).map(font::get))
             .wrapping(Wrapping::None)
             .ellipsis(text::Ellipsis::End)
-            .into()
+            .boxed()
     };
 
     let first_row = row![
@@ -339,7 +339,7 @@ pub fn view<'a>(
             theme,
         )
     } else {
-        Space::new().into()
+        Space::new().boxed()
     };
 
     let second_row = row![
@@ -429,7 +429,7 @@ pub fn view<'a>(
     container(content)
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
+        .boxed()
 }
 
 #[derive(Debug, Clone, PartialEq)]
