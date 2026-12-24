@@ -55,6 +55,7 @@ pub struct Sidebar {
     pub internal: Option<BufferAction>,
     pub server: Option<BufferAction>,
     pub focused_buffer: Option<BufferFocusedAction>,
+    pub middle_click: Option<MiddleClickAction>,
     pub cycle: CycleAction,
 }
 
@@ -225,6 +226,12 @@ pub enum ImageClickAction {
     #[default]
     OpenUrl,
     Preview,
+}
+
+#[derive(Debug, Copy, Clone, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MiddleClickAction {
+    CloseBuffer,
 }
 
 #[derive(Debug, Copy, Clone, Default, Deserialize)]

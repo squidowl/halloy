@@ -14,6 +14,7 @@ Added:
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
 - New `channel_monitor` shortcut
+- `actions.sidebar.middle_click` can be set to `"close-buffer"` to close channels and queries in the sidebar with middle-click
 
 Fixed:
 
