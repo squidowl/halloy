@@ -1,17 +1,17 @@
 use data::config;
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, text};
-use iced::{Length, alignment};
+use iced::{Length, Widget, alignment};
 
 use super::Message;
-use crate::widget::{self, Element};
+use crate::widget::{self, Renderer};
 use crate::{Theme, font, theme};
 
 pub fn view<'a>(
     error: &config::Error,
     font_config: &config::Font,
     theme: &Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let content = column![
         text("Error reloading configuration file"),
         text(error.to_string())
@@ -34,5 +34,4 @@ pub fn view<'a>(
 
     widget::modal::container(content, font_config)
         .style(theme::container::error_tooltip)
-        .into()
 }

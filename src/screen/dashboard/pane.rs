@@ -5,12 +5,12 @@ use data::user::{ChannelUsers, User};
 use data::{Config, file_transfer, preview};
 use iced::widget::text::Wrapping;
 use iced::widget::{button, center, container, pane_grid, row, sensor, text};
-use iced::{Length, Padding, Size, Task, padding};
+use iced::{Length, Padding, Size, Task, Widget, padding};
 
 use super::sidebar;
 use crate::buffer::context_menu::ChannelsContext;
 use crate::buffer::{self, Buffer};
-use crate::widget::{Element, tooltip};
+use crate::widget::{Element, Renderer, tooltip};
 use crate::{Theme, font, icon, theme, widget};
 
 #[derive(Debug, Clone)]
@@ -75,9 +75,14 @@ impl Pane {
         is_focused_window: bool,
         is_popout: bool,
         channels_context: &'a dyn ChannelsContext,
-    ) -> widget::Content<'a, Message> {
+    ) -> widget::Content<
+        'a,
+        Message,
+        impl Widget<Message, Theme, Renderer> + 'a,
+        impl Widget<Message, Theme, Renderer> + 'a,
+    > {
         let title: Element<'a, Message> = match &self.buffer {
-            Buffer::Empty => text("").into(),
+            Buffer::Empty => text("").boxed(),
             Buffer::Channel(state) => {
                 let raw_channel = state.target.as_str();
                 let display_channel = if let Some(casing) =
@@ -132,7 +137,7 @@ impl Pane {
                             .ellipsis(text::Ellipsis::End)
                     },
                 ]
-                .into()
+                .boxed()
             }
             Buffer::Server(state) => text(state.server.to_string())
                 .style(|theme| theme::text::server(theme, None))
@@ -141,7 +146,7 @@ impl Pane {
                 )
                 .wrapping(Wrapping::None)
                 .ellipsis(text::Ellipsis::End)
-                .into(),
+                .boxed(),
             Buffer::Query(state) => query_title(
                 &state.server,
                 &state.target,
@@ -152,7 +157,7 @@ impl Pane {
             Buffer::FileTransfers(_) => text("File Transfers")
                 .wrapping(Wrapping::None)
                 .ellipsis(text::Ellipsis::End)
-                .into(),
+                .boxed(),
             Buffer::ChannelDiscovery(state) => {
                 let base = "Channel Discovery";
                 if let Some(server) = state.server.as_ref() {
@@ -165,36 +170,36 @@ impl Pane {
                         text(format!("{base} - {channel_count} channels"))
                             .wrapping(Wrapping::None)
                             .ellipsis(text::Ellipsis::End)
-                            .into()
+                            .boxed()
                     } else {
                         text(base)
                             .wrapping(Wrapping::None)
                             .ellipsis(text::Ellipsis::End)
-                            .into()
+                            .boxed()
                     }
                 } else {
                     text(base)
                         .wrapping(Wrapping::None)
                         .ellipsis(text::Ellipsis::End)
-                        .into()
+                        .boxed()
                 }
             }
             Buffer::Logs(_) => text("Logs")
                 .wrapping(Wrapping::None)
                 .ellipsis(text::Ellipsis::End)
-                .into(),
+                .boxed(),
             Buffer::Highlights(_) => text("Highlights")
                 .wrapping(Wrapping::None)
                 .ellipsis(text::Ellipsis::End)
-                .into(),
+                .boxed(),
             Buffer::ConfigEditor(_) => text("Config Editor")
                 .wrapping(Wrapping::None)
                 .ellipsis(text::Ellipsis::End)
-                .into(),
+                .boxed(),
             Buffer::ChannelMonitor(_) => text("Channel Monitor")
                 .wrapping(Wrapping::None)
                 .ellipsis(text::Ellipsis::End)
-                .into(),
+                .boxed(),
             Buffer::Search(state) => {
                 let title = match state.result_count() {
                     Some(count) if state.has_more() => {
@@ -208,7 +213,7 @@ impl Pane {
                 text(title)
                     .wrapping(Wrapping::None)
                     .ellipsis(text::Ellipsis::End)
-                    .into()
+                    .boxed()
             }
         };
 
@@ -255,6 +260,7 @@ impl Pane {
             modal
                 .view(config)
                 .map(move |message| Message::Modal(id, message))
+                .boxed()
         });
 
         let content = widget::modal(
@@ -325,7 +331,8 @@ impl TitleBar {
         is_popout: bool,
         config: &'a Config,
         theme: &'a Theme,
-    ) -> widget::TitleBar<'a, Message> {
+    ) -> widget::TitleBar<'a, Message, impl Widget<Message, Theme, Renderer> + 'a>
+    {
         let maybe_buffer_kind =
             buffer.data().and_then(history::Kind::from_buffer);
         let can_mark_as_read = if let Some(kind) = &maybe_buffer_kind {
@@ -958,10 +965,10 @@ fn query_title<'a>(
                     )
                     .style(theme::container::tooltip)
                     .padding(8),
-                    crate::widget::tooltip::Position::Bottom,
                 )
+                .position(crate::widget::tooltip::Position::Bottom)
                 .delay(iced::time::Duration::ZERO)
-                .into()
+                .boxed()
             }
         ),
         state,
@@ -975,7 +982,7 @@ fn query_title<'a>(
     ]
     .width(Length::Shrink)
     .align_y(iced::Alignment::Center)
-    .into()
+    .boxed()
 }
 
 impl From<Pane> for data::Pane {

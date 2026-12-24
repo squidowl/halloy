@@ -12,15 +12,16 @@ use data::{Config, Preview, User, history, metadata, target};
 use hashbrown::{HashMap, HashSet};
 use iced::Length::Fit;
 use iced::advanced::widget::Tree;
-use iced::advanced::{Layout, Shell};
+use iced::advanced::{Layout, Shell, Widget as _};
+use iced::overlay::Side;
 use iced::widget::text::LineHeight;
 use iced::widget::{
     Space, button, center, column, container, mouse_area, right, row, rule,
     space, stack, text,
 };
 use iced::{
-    Color, ContentFit, Event, Length, Rectangle, alignment, keyboard, mouse,
-    padding,
+    Color, ContentFit, Event, Length, Rectangle, Widget, alignment, keyboard,
+    mouse, padding,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -145,6 +146,7 @@ impl<'a> ChannelQueryLayout<'a> {
                 0.0,
                 Some(Box::new(|| Message::ExitFocus)),
             )
+            .boxed()
         } else {
             base
         }
@@ -241,7 +243,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     let width =
                         font::width_from_str(&timestamp, &self.config.font);
 
-                    return Space::new().width(width).into();
+                    return Space::new().width(width).boxed();
                 }
 
                 context_menu::timestamp(
@@ -256,6 +258,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     self.theme,
                 )
                 .map(Message::ContextMenu)
+                .boxed()
             })
     }
 
@@ -272,7 +275,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         &self.config.font,
                     );
 
-                    return Space::new().width(width).into();
+                    return Space::new().width(width).boxed();
                 }
 
                 row![
@@ -295,7 +298,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     )
                     .map(Message::ContextMenu),
                 ]
-                .into()
+                .boxed()
             },
         )
     }
@@ -315,7 +318,7 @@ impl<'a> ChannelQueryLayout<'a> {
             ))
             .style(theme::selectable_text::tertiary)
             .font_maybe(theme::font_style::tertiary(self.theme).map(font::get))
-            .into()
+            .boxed()
         })
     }
 
@@ -370,7 +373,8 @@ impl<'a> ChannelQueryLayout<'a> {
                 self.config,
                 self.theme,
             )
-            .map(Message::ContextMenu),
+            .map(Message::ContextMenu)
+            .boxed(),
         )
     }
 
@@ -468,7 +472,7 @@ impl<'a> ChannelQueryLayout<'a> {
                                 }
                             })
                             .padding(0)
-                            .style(theme::button::bare),
+                            .style(theme::button::bare).boxed(),
                     );
                 }
 
@@ -504,7 +508,7 @@ impl<'a> ChannelQueryLayout<'a> {
                 keyed(
                     keyed::Key::Preview(*message.history_id(), index),
                     open_in_browser_action(
-                        image.into(),
+                        image.boxed(),
                         &img.url,
                         matches!(
                             self.config.preview.image.action,
@@ -545,10 +549,12 @@ impl<'a> ChannelQueryLayout<'a> {
                 tooltip::Position::Top,
                 self.theme,
             ))
+            .boxed()
         } else {
             container(
                 space::horizontal().width(Length::Fixed(HIDE_BUTTON_WIDTH)),
             )
+            .boxed()
         };
 
         // Iced hack: using a stack with right-aligned hide_button ensures the button always stays visible
@@ -564,15 +570,15 @@ impl<'a> ChannelQueryLayout<'a> {
             .padding(padding::top(4).bottom(4));
 
         let content: Element<'a, Message> = if selected {
-            focus_outline(content.into())
+            focus_outline(content.boxed())
         } else {
-            content.into()
+            content.boxed()
         };
 
         mouse_area(content)
             .on_enter(Message::PreviewHovered(*message.history_id(), index))
             .on_exit(Message::PreviewUnhovered(*message.history_id(), index))
-            .into()
+            .boxed()
     }
 
     fn format_user_message(
@@ -646,7 +652,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     user_display.width(self.config)
                 };
 
-                Space::new().width(width).into()
+                Space::new().width(width).boxed()
             } else {
                 let mut nick_text = user_display.into_element(
                     user,
@@ -665,7 +671,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     nick_text = container(nick_text)
                         .width(width)
                         .align_x(text::Alignment::Right)
-                        .into();
+                        .boxed();
                 }
 
                 if rerouted_message && user_in_channel.is_none() {
@@ -681,6 +687,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         &self.config.actions.buffer.click_username,
                     )
                     .map(Message::ContextMenu)
+                    .boxed()
                 } else {
                     context_menu::user(
                         nick_text,
@@ -698,6 +705,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         &self.config.actions.buffer.click_username,
                     )
                     .map(Message::ContextMenu)
+                    .boxed()
                 }
             };
 
@@ -758,7 +766,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         *message.history_id(),
                         None,
                     )))
-                    .into(),
+                    .boxed(),
                     vec![],
                 )
             } else {
@@ -800,6 +808,7 @@ impl<'a> ChannelQueryLayout<'a> {
                                         false,
                                     )
                                     .map(Message::ContextMenu)
+                                    .boxed()
                             },
                             nick_prefix_to_strip,
                             self.config,
@@ -925,6 +934,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         false,
                     )
                     .map(Message::ContextMenu)
+                    .boxed()
             },
             None,
             self.config,
@@ -1004,7 +1014,7 @@ impl<'a> ChannelQueryLayout<'a> {
             {
                 None
             } else {
-                Some(Element::from(selectable_text(" ")))
+                Some(selectable_text(" ").boxed())
             };
 
             let marker = message_marker(
@@ -1022,7 +1032,7 @@ impl<'a> ChannelQueryLayout<'a> {
                     container(marker)
                         .width(Length::Fill)
                         .align_x(text::Alignment::Right)
-                        .into()
+                        .boxed()
                 } else {
                     marker
                 }
@@ -1031,9 +1041,11 @@ impl<'a> ChannelQueryLayout<'a> {
             if let Some(right_alignment_middle_width) =
                 right_alignment_middle_width
             {
-                container(middle).width(right_alignment_middle_width).into()
+                container(middle)
+                    .width(right_alignment_middle_width)
+                    .boxed()
             } else {
-                middle.into()
+                middle.boxed()
             }
         });
 
@@ -1073,6 +1085,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         false,
                     )
                     .map(Message::ContextMenu)
+                    .boxed()
             },
             None,
             self.config,
@@ -1080,7 +1093,7 @@ impl<'a> ChannelQueryLayout<'a> {
             None,
         );
 
-        (middle, container(message_content).into(), vec![])
+        (middle, container(message_content).boxed(), vec![])
     }
 
     fn content_on_new_line(&self, message: &message::MessageDisplay) -> bool {
@@ -1216,11 +1229,11 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
 
         if let Some(right_alignment_widths) = right_alignment_widths {
             prefixes = Some(prefixes.map_or_else(
-                || Space::new().width(right_alignment_widths.prefixes).into(),
+                || Space::new().width(right_alignment_widths.prefixes).boxed(),
                 |prefixes| {
                     container(prefixes)
                         .width(right_alignment_widths.prefixes)
-                        .into()
+                        .boxed()
                 },
             ));
         }
@@ -1230,11 +1243,11 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
 
         if let Some(right_alignment_widths) = right_alignment_widths {
             timestamp = Some(timestamp.map_or_else(
-                || Space::new().width(right_alignment_widths.timestamp).into(),
+                || Space::new().width(right_alignment_widths.timestamp).boxed(),
                 |timestamp| {
                     container(timestamp)
                         .width(right_alignment_widths.timestamp)
-                        .into()
+                        .boxed()
                 },
             ));
         }
@@ -1414,6 +1427,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                                 false,
                             )
                             .map(Message::ContextMenu)
+                            .boxed()
                     },
                     None,
                     formatter.config,
@@ -1524,17 +1538,15 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             if left_is_hidden {
                 let width = font::width_from_str(" ", &self.config.font);
 
-                Element::from(Space::new().width(width))
+                Element::from(Space::new().width(width).boxed())
             } else {
-                Element::from(selectable_text(" "))
+                Element::from(selectable_text(" ").boxed())
             },
             middle,
             middle_is_some.then_some(selectable_text(" ")),
         ];
 
         let content = if message_has_urls {
-            let mut column = column![].spacing(2);
-
             let show_message_content = if hidden_fragments.is_empty() {
                 true
             } else if let message::Content::Fragments(fragments) =
@@ -1548,9 +1560,8 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                 true
             };
 
-            if show_message_content {
-                column = column.push(content);
-            }
+            let mut column =
+                column![show_message_content.then_some(content)].spacing(2);
 
             // If the URL is hidden, we show focus on the preview widget, o
             // otherwise we focus the fragment.
@@ -1607,6 +1618,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
                     ),
                 )
             }
+            .boxed()
         } else {
             content
         };
@@ -1614,7 +1626,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         let content = if after_content.is_empty() {
             content
         } else {
-            column![content].extend(after_content).into()
+            column![content].extend(after_content).boxed()
         };
 
         let content = if focused_component.is_none_or(|focused_component| {
@@ -1632,9 +1644,9 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
         };
 
         let message_element = if self.content_on_new_line(message) {
-            container(column![row, content]).into()
+            container(column![row, content]).boxed()
         } else {
-            container(row![row, content]).into()
+            container(row![row, content]).boxed()
         };
 
         let message_element = if let Some(reply_row) = self.reply_line(
@@ -1642,7 +1654,7 @@ impl<'a> LayoutMessage<'a> for ChannelQueryLayout<'a> {
             right_alignment_middle_width,
             hovered_reply,
         ) {
-            column![reply_row, message_element].into()
+            column![reply_row, message_element].boxed()
         } else {
             message_element
         };
@@ -1854,7 +1866,7 @@ impl<'a> ChannelQueryLayout<'a> {
         ]
         .spacing(0)
         .align_y(iced::Alignment::Center)
-        .into();
+        .boxed();
 
         let delay = iced::time::Duration::from_millis(
             self.config.buffer.reply.tooltip.delay,
@@ -1877,7 +1889,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         message::MessageLink::Message(history_id, time),
                         None, // Currently unimportant, since the buffer will always be already open
                     )))
-                    .into()
+                    .boxed()
             } else {
                 // not interactive — use a container to preserve muted colors
                 container(preview)
@@ -1885,7 +1897,7 @@ impl<'a> ChannelQueryLayout<'a> {
                         text_color: Some(theme.styles().text.secondary.color),
                         ..Default::default()
                     })
-                    .into()
+                    .boxed()
             };
 
         let interactive: Element<'_, _> = if let Some(tooltip) = hover_tooltip {
@@ -1894,11 +1906,13 @@ impl<'a> ChannelQueryLayout<'a> {
                 container(tooltip).padding(
                     iced::Padding::new(0.0).bottom(2.0).top(2.0).right(2.0),
                 ),
-                tooltip::Position::TopLeft,
             )
-            .smart_placement(true)
+            .position(tooltip::Position::Auto {
+                preference: Side::TopLeft,
+            })
+            .snap_within_viewport(true)
             .delay(delay)
-            .into()
+            .boxed()
         } else {
             interactive
         };
@@ -1913,14 +1927,14 @@ impl<'a> ChannelQueryLayout<'a> {
                     reply_urls,
                 ))
                 .on_exit(Message::ReplyPreviewUnhovered(*message.history_id()))
-                .into()
+                .boxed()
         } else {
             interactive
         };
 
         let element: Element<'_, _> = row![arm, interactive]
             .spacing(font::width_from_str(" ", &self.config.font))
-            .into();
+            .boxed();
 
         Some(element)
     }
@@ -1994,7 +2008,7 @@ impl<'a> ChannelQueryLayout<'a> {
             (
                 selectable_text(redaction.message())
                     .style(dimmed_style)
-                    .into(),
+                    .boxed(),
                 false,
             )
         } else {
@@ -2033,7 +2047,7 @@ impl<'a> ChannelQueryLayout<'a> {
 
             if let Some(truncated) = truncated {
                 (
-                    selectable_text(truncated).style(content_style).into(),
+                    selectable_text(truncated).style(content_style).boxed(),
                     false,
                 )
             } else {
@@ -2083,10 +2097,8 @@ impl<'a> ChannelQueryLayout<'a> {
             true
         };
 
-        let mut content_col = column![].spacing(4);
-        if show_message_content {
-            content_col = content_col.push(tooltip_content);
-        }
+        let mut content_col =
+            column![show_message_content.then_some(tooltip_content)].spacing(4);
 
         if show_previews {
             for (_, preview) in &loaded {
@@ -2102,9 +2114,9 @@ impl<'a> ChannelQueryLayout<'a> {
                                 iced::widget::button::Status::Active,
                             )
                         })
-                        .into(),
+                        .boxed(),
                     data::Preview::Image(..) => {
-                        container(el).height(Fit.max(200)).into()
+                        container(el).height(Fit.max(200)).boxed()
                     }
                 };
                 content_col = content_col.push(el);
@@ -2134,25 +2146,26 @@ impl<'a> ChannelQueryLayout<'a> {
             )
         });
 
-        let body: Element<_> = row![]
-            .spacing(font::width_from_str(" ", &self.config.font))
-            .extend(self.config.buffer.format_timestamp(&time.utc).map(
+        let body = row![
+            self.config.buffer.format_timestamp(&time.utc).map(
                 |timestamp| -> Element<_> {
-                    text(timestamp).style(theme::text::timestamp).into()
-                },
-            ))
-            .extend(action_marker)
-            .extend(nick)
-            .push(content_col)
-            .into();
+                    text(timestamp).style(theme::text::timestamp).boxed()
+                }
+            ),
+            action_marker,
+            nick,
+            content_col.boxed()
+        ]
+        .spacing(font::width_from_str(" ", &self.config.font))
+        .boxed();
 
-        let outer_col = column![].spacing(4).extend(in_reply_to_row).push(body);
+        let outer_col = column![in_reply_to_row, body].spacing(4);
 
         container(outer_col)
             .style(theme::container::hover_preview_tooltip)
             .padding(8)
             .width(Fit.max(self.config.buffer.reply.tooltip.max_width))
-            .into()
+            .boxed()
     }
 }
 
@@ -2258,7 +2271,7 @@ fn open_in_browser_action<'a>(
                     _ => {}
                 }
 
-                inner.as_widget_mut().update(
+                inner.update(
                     tree, event, layout, cursor, renderer, shell, viewport,
                 );
             },
@@ -2281,11 +2294,11 @@ fn open_in_browser_action<'a>(
                     // pointer is reserved for clicks that open the browser
                     mouse::Interaction::None
                 } else {
-                    inner.as_widget().mouse_interaction(
+                    inner.mouse_interaction(
                         tree, layout, cursor, viewport, renderer,
                     )
                 }
             },
         )
-        .into()
+        .boxed()
 }

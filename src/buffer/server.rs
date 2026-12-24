@@ -6,26 +6,26 @@ use data::target::Target;
 use data::{Config, Image, Preview, User, message, preview};
 use iced::advanced::text;
 use iced::widget::{Space, column, container, row, space};
-use iced::{Color, Length, Size, Task, padding};
+use iced::{Color, Length, Size, Task, Widget, padding};
 
 use super::context_menu::{self, Context, UrlContext, UserContext};
 use super::{input_view, scroll_view};
 use crate::widget::user_display::UserDisplay;
-use crate::widget::{Element, message_content, selectable_text};
+use crate::widget::{Element, Renderer, message_content, selectable_text};
 use crate::{Theme, font, theme};
 
 fn row_with_timestamp<'a>(
     timestamp: Option<Element<'a, scroll_view::Message>>,
     content: Element<'a, scroll_view::Message>,
-) -> Element<'a, scroll_view::Message> {
-    container(row![timestamp, selectable_text(" "), content]).into()
+) -> impl Widget<scroll_view::Message, Theme, Renderer> + 'a {
+    container(row![timestamp, selectable_text(" "), content])
 }
 
 fn row_with_timestamp_and_nick<'a>(
     timestamp: Option<Element<'a, scroll_view::Message>>,
     nick: Element<'a, scroll_view::Message>,
     content: Element<'a, scroll_view::Message>,
-) -> Element<'a, scroll_view::Message> {
+) -> impl Widget<scroll_view::Message, Theme, Renderer> + 'a {
     container(row![
         timestamp,
         selectable_text(" "),
@@ -33,7 +33,6 @@ fn row_with_timestamp_and_nick<'a>(
         selectable_text(" "),
         content
     ])
-    .into()
 }
 
 #[derive(Debug, Clone)]
@@ -79,7 +78,7 @@ pub fn view<'a>(
     theme: &'a Theme,
     is_focused: bool,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let chantypes = clients.get_server_chantypes_or_default(&state.server);
     let prefix = clients.get_server_prefix_or_default(&state.server);
     let casemapping = clients.get_server_casemapping_or_default(&state.server);
@@ -149,6 +148,7 @@ pub fn view<'a>(
                 entry
                     .view(context, length, config, theme, false)
                     .map(scroll_view::Message::ContextMenu)
+                    .boxed()
             };
 
         let timestamp = config
@@ -166,6 +166,7 @@ pub fn view<'a>(
                     theme,
                 )
                 .map(scroll_view::Message::ContextMenu)
+                .boxed()
             });
 
         match &message.inner.source {
@@ -228,7 +229,7 @@ pub fn view<'a>(
                     None,
                 );
 
-                Some(row_with_timestamp(timestamp, content))
+                Some(row_with_timestamp(timestamp, content).boxed())
             }
             message::Source::User(user) => {
                 let user_display = UserDisplay::new(
@@ -261,7 +262,7 @@ pub fn view<'a>(
                         }
                     };
 
-                    Space::new().width(width).into()
+                    Space::new().width(width).boxed()
                 } else {
                     let mut nick_text = user_display.into_element(
                         user, false, false, None, None, false, true, false,
@@ -273,7 +274,7 @@ pub fn view<'a>(
                         nick_text = container(nick_text)
                             .width(right_alignment_widths.middle)
                             .align_x(text::Alignment::Right)
-                            .into();
+                            .boxed();
                     }
 
                     context_menu::user(
@@ -292,6 +293,8 @@ pub fn view<'a>(
                         &config.actions.buffer.click_username,
                     )
                     .map(scroll_view::Message::ContextMenu)
+                    .boxed()
+                    .boxed()
                 };
 
                 let rerouted_message = message.inner.is_rerouted();
@@ -388,7 +391,6 @@ pub fn view<'a>(
     container(scrollable)
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
 }
 
 #[derive(Debug, Clone)]
