@@ -1041,6 +1041,11 @@ Server messages are messages sent from an IRC server.
 exclude = "*"
 include = { channels = ["#halloy"] }
 
+# Hide all of my own join messages:
+
+[buffer.server_messages.join.self]
+enabled = false
+
 # Hide all part messages
 
 [buffer.server_messages.part]
@@ -1070,6 +1075,8 @@ enabled = false
 | `wallops`             | Message is sent by operators to all users with mode +w on the network                                                     |
 | `warn`                | Message is sent when there is feedback about a command/function or session                                                |
 | `default`             | Pseudo-type to provide fallback settings for when a specific event type has not been configured                           |
+
+Additionally, each event type has a corresponding `<server_message>.self` type, which applies to server messages associated with you.  E.g. `quit.self` is the event type for quit messages associated with the current user (i.e. setting `buffer.server_messages.quit.self.enabled = false` will hide your own quit messages without changing whether others' quit messages are visible).
 
 #### `enabled`
 
@@ -1284,6 +1291,25 @@ How to format condensed messages:
 
 [buffer.server_messages.condense]
 format = "full"
+```
+
+#### `format_self`
+
+How to format your activity in condensed messages:
+
+- `"brief"`:  Only show changes to channel state.  If you join then leave, then do not show any message.  If you join, leave, then join again, then show that you joined the channel (`+`).
+- `"detailed"`: Include messages that do not change channel state, but do not show repeated events.  If a you join then leave, show a condensed message with both events (`+-`).  But, if you join and leave many times in a row, only indicate that you left and re-joined (i.e. still `+-`).
+- `"full"`:  Include all messages in the condensed message.  If you join and leave three times, then show a symbol for each event (`+-+-+-`).
+
+If [`format`](#format) is set to `"summary"`, then this setting has no effect.  If this setting is not set, then the same format will be used for your activity that is used for other users' activity.
+
+```toml
+# Type: string
+# Values: "brief", "detailed", "full"
+# Default: not set
+
+[buffer.server_messages.condense]
+format_self = "detailed"
 ```
 
 #### `icon`

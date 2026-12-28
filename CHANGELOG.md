@@ -14,6 +14,8 @@ Added:
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
 - New `channel_monitor` shortcut
+- `buffer.server_messages.<server_message>.self` setting tables were added to allow customization of your own server messages distinct from how everyone else's server messages are handled
+- `buffer.server_messages.condense.format_self` setting added to allow customizing the format of your own server messages in condensed messages distinct from how everyone else's server messages are formatted
 
 Fixed:
 

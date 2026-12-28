@@ -559,16 +559,38 @@ impl ServerMessages {
     pub fn dimmed(
         &self,
         kind: Option<source::server::Kind>,
+        is_ours: bool,
     ) -> Option<&Dimmed> {
-        kind.and_then(|kind| self.get(kind).dimmed.as_ref())
-            .or(self.default.dimmed.as_ref())
-            .or_else(|| {
-                if kind.is_none_or(|kind| self.dimmed_by_default(kind)) {
-                    Some(&DIMMED_DEFAULT)
-                } else {
-                    None
-                }
-            })
+        kind.and_then(|kind| {
+            let settings = self.get(kind);
+            if is_ours {
+                settings
+                    .self_message
+                    .as_ref()
+                    .and_then(|self_message| self_message.dimmed.as_ref())
+                    .or(settings.dimmed.as_ref())
+            } else {
+                settings.dimmed.as_ref()
+            }
+        })
+        .or_else(|| {
+            if is_ours {
+                self.default
+                    .self_message
+                    .as_ref()
+                    .and_then(|self_message| self_message.dimmed.as_ref())
+                    .or(self.default.dimmed.as_ref())
+            } else {
+                self.default.dimmed.as_ref()
+            }
+        })
+        .or_else(|| {
+            if kind.is_none_or(|kind| self.dimmed_by_default(kind)) {
+                Some(&DIMMED_DEFAULT)
+            } else {
+                None
+            }
+        })
     }
 
     pub fn dimmed_by_default(&self, kind: source::server::Kind) -> bool {
@@ -648,19 +670,27 @@ impl ServerMessages {
         }
     }
 
-    pub fn enabled(&self, kind: Option<source::server::Kind>) -> bool {
+    pub fn enabled(
+        &self,
+        kind: Option<source::server::Kind>,
+        is_ours: bool,
+    ) -> bool {
         if let Some(kind) = kind
-            && let Some(enabled) = self.get(kind).is_enabled()
+            && let Some(enabled) = self.get(kind).is_enabled(is_ours)
         {
             enabled
         } else {
-            self.default.enabled
+            self.default.is_enabled(is_ours)
         }
     }
 
-    pub fn should_drop(&self, kind: Option<source::server::Kind>) -> bool {
+    pub fn should_drop(
+        &self,
+        kind: Option<source::server::Kind>,
+        is_ours: bool,
+    ) -> bool {
         if let Some(kind) = kind
-            && let Some(should_drop) = self.get(kind).should_drop()
+            && let Some(should_drop) = self.get(kind).should_drop(is_ours)
         {
             should_drop
         } else {
@@ -671,17 +701,19 @@ impl ServerMessages {
     pub fn exclude(
         &self,
         kind: Option<source::server::Kind>,
+        is_ours: bool,
     ) -> Option<&Inclusivities> {
-        kind.and_then(|kind| self.get(kind).exclude.as_ref())
-            .or(self.default.exclude.as_ref())
+        kind.and_then(|kind| self.get(kind).exclude(is_ours))
+            .or_else(|| self.default.exclude(is_ours))
     }
 
     pub fn include(
         &self,
         kind: Option<source::server::Kind>,
+        is_ours: bool,
     ) -> Option<&Inclusivities> {
-        kind.and_then(|kind| self.get(kind).include.as_ref())
-            .or(self.default.include.as_ref())
+        kind.and_then(|kind| self.get(kind).include(is_ours))
+            .or_else(|| self.default.include(is_ours))
     }
 
     pub fn should_show_message(
@@ -692,24 +724,25 @@ impl ServerMessages {
         casemapping: isupport::CaseMap,
     ) -> bool {
         let kind = source.map(|source| source.kind);
+        let is_ours = source.is_some_and(|source| source.is_ours);
 
         // Server Message is not enabled.
-        if !self.enabled(kind) {
+        if !self.enabled(kind, is_ours) {
             return false;
         }
 
         match target_ref {
             TargetRef::Channel(channel) => is_target_channel_included(
-                self.include(kind),
-                self.exclude(kind),
+                self.include(kind, is_ours),
+                self.exclude(kind, is_ours),
                 source.and_then(|source| source.nick.as_ref()),
                 channel,
                 server,
                 casemapping,
             ),
             TargetRef::Query(query) => is_target_query_included(
-                self.include(kind),
-                self.exclude(kind),
+                self.include(kind, is_ours),
+                self.exclude(kind, is_ours),
                 query,
                 server,
                 casemapping,
@@ -717,17 +750,22 @@ impl ServerMessages {
         }
     }
 
-    pub fn smart(&self, kind: Option<source::server::Kind>) -> Option<i64> {
-        kind.and_then(|kind| self.get(kind).smart)
-            .or(self.default.smart)
+    pub fn smart(
+        &self,
+        kind: Option<source::server::Kind>,
+        is_ours: bool,
+    ) -> Option<i64> {
+        kind.and_then(|kind| self.get(kind).smart(is_ours))
+            .or_else(|| self.default.smart(is_ours))
     }
 
     pub fn username_format(
         &self,
         kind: Option<source::server::Kind>,
+        is_ours: bool,
     ) -> UsernameFormat {
-        kind.and_then(|kind| self.get(kind).username_format)
-            .unwrap_or(self.default.username_format)
+        kind.and_then(|kind| self.get(kind).username_format(is_ours))
+            .unwrap_or_else(|| self.default.username_format(is_ours))
     }
 }
 
@@ -736,6 +774,7 @@ impl ServerMessages {
 pub struct Condensation {
     pub messages: HashSet<CondensationMessage>,
     pub format: CondensationFormat,
+    pub format_self: Option<CondensationFormatSelf>,
     pub icon: CondensationIcon,
     pub timestamp: CondensationTimestamp,
     #[serde(deserialize_with = "deserialize_dimmed_maybe")]
@@ -754,6 +793,7 @@ impl Default for Condensation {
                 CondensationMessage::Quit,
             ]),
             format: CondensationFormat::default(),
+            format_self: None,
             icon: CondensationIcon::default(),
             timestamp: CondensationTimestamp::default(),
             dimmed: None,
@@ -799,6 +839,23 @@ impl Condensation {
     pub fn any(&self) -> bool {
         !self.messages.is_empty()
     }
+
+    pub fn format(&self, is_ours: bool) -> CondensationFormat {
+        if matches!(self.format, CondensationFormat::Summary) || !is_ours {
+            self.format
+        } else {
+            match self.format_self {
+                Some(CondensationFormatSelf::Brief) => {
+                    CondensationFormat::Brief
+                }
+                Some(CondensationFormatSelf::Detailed) => {
+                    CondensationFormat::Detailed
+                }
+                Some(CondensationFormatSelf::Full) => CondensationFormat::Full,
+                None => self.format,
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Eq, Hash, PartialEq)]
@@ -814,7 +871,7 @@ pub enum CondensationMessage {
     Kick,
 }
 
-#[derive(Debug, Default, Clone, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CondensationFormat {
     #[default]
@@ -822,6 +879,14 @@ pub enum CondensationFormat {
     Detailed,
     Full,
     Summary,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CondensationFormatSelf {
+    Brief,
+    Detailed,
+    Full,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -874,17 +939,93 @@ pub struct ServerMessage {
     #[serde(deserialize_with = "deserialize_dimmed_maybe")]
     pub dimmed: Option<Dimmed>,
     pub triggers_unread: Option<bool>,
+    #[serde(alias = "self")]
+    pub self_message: Option<ServerSelfMessage>,
 }
 
 impl ServerMessage {
-    pub fn is_enabled(&self) -> Option<bool> {
-        self.enabled
-            .map(|enabled| matches!(enabled, ServerMessageEnabled::Enabled))
+    pub fn is_enabled(&self, is_ours: bool) -> Option<bool> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| {
+                    self_message.enabled.map(|enabled| {
+                        matches!(enabled, ServerMessageEnabled::Enabled)
+                    })
+                })
+                .or_else(|| {
+                    self.enabled.map(|enabled| {
+                        matches!(enabled, ServerMessageEnabled::Enabled)
+                    })
+                })
+        } else {
+            self.enabled
+                .map(|enabled| matches!(enabled, ServerMessageEnabled::Enabled))
+        }
     }
 
-    pub fn should_drop(&self) -> Option<bool> {
-        self.enabled
-            .map(|enabled| matches!(enabled, ServerMessageEnabled::Drop))
+    pub fn should_drop(&self, is_ours: bool) -> Option<bool> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| {
+                    self_message.enabled.map(|enabled| {
+                        matches!(enabled, ServerMessageEnabled::Drop)
+                    })
+                })
+                .or_else(|| {
+                    self.enabled.map(|enabled| {
+                        matches!(enabled, ServerMessageEnabled::Drop)
+                    })
+                })
+        } else {
+            self.enabled
+                .map(|enabled| matches!(enabled, ServerMessageEnabled::Drop))
+        }
+    }
+
+    pub fn exclude(&self, is_ours: bool) -> Option<&Inclusivities> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.exclude.as_ref())
+                .or(self.exclude.as_ref())
+        } else {
+            self.exclude.as_ref()
+        }
+    }
+
+    pub fn include(&self, is_ours: bool) -> Option<&Inclusivities> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.include.as_ref())
+                .or(self.include.as_ref())
+        } else {
+            self.include.as_ref()
+        }
+    }
+
+    pub fn smart(&self, is_ours: bool) -> Option<i64> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.smart)
+                .or(self.smart)
+        } else {
+            self.smart
+        }
+    }
+
+    pub fn username_format(&self, is_ours: bool) -> Option<UsernameFormat> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.username_format)
+                .or(self.username_format)
+        } else {
+            self.username_format
+        }
     }
 }
 
@@ -926,6 +1067,18 @@ impl<'de> Deserialize<'de> for ServerMessageEnabled {
     }
 }
 
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct ServerSelfMessage {
+    pub enabled: Option<ServerMessageEnabled>,
+    pub smart: Option<i64>,
+    pub username_format: Option<UsernameFormat>,
+    pub exclude: Option<Inclusivities>,
+    pub include: Option<Inclusivities>,
+    #[serde(deserialize_with = "deserialize_dimmed_maybe")]
+    pub dimmed: Option<Dimmed>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct ServerMessageDefault {
@@ -937,6 +1090,8 @@ pub struct ServerMessageDefault {
     #[serde(deserialize_with = "deserialize_dimmed_maybe")]
     pub dimmed: Option<Dimmed>,
     pub triggers_unread: Option<bool>,
+    #[serde(alias = "self")]
+    pub self_message: Option<ServerSelfMessage>,
 }
 
 impl Default for ServerMessageDefault {
@@ -949,6 +1104,68 @@ impl Default for ServerMessageDefault {
             include: None,
             dimmed: None,
             triggers_unread: None,
+            self_message: None,
+        }
+    }
+}
+
+impl ServerMessageDefault {
+    pub fn is_enabled(&self, is_ours: bool) -> bool {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| {
+                    self_message.enabled.map(|enabled| {
+                        matches!(enabled, ServerMessageEnabled::Enabled)
+                    })
+                })
+                .unwrap_or(self.enabled)
+        } else {
+            self.enabled
+        }
+    }
+
+    pub fn exclude(&self, is_ours: bool) -> Option<&Inclusivities> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.exclude.as_ref())
+                .or(self.exclude.as_ref())
+        } else {
+            self.exclude.as_ref()
+        }
+    }
+
+    pub fn include(&self, is_ours: bool) -> Option<&Inclusivities> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.include.as_ref())
+                .or(self.include.as_ref())
+        } else {
+            self.include.as_ref()
+        }
+    }
+
+    pub fn smart(&self, is_ours: bool) -> Option<i64> {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.smart)
+                .or(self.smart)
+        } else {
+            self.smart
+        }
+    }
+
+    pub fn username_format(&self, is_ours: bool) -> UsernameFormat {
+        if is_ours {
+            self.self_message
+                .as_ref()
+                .and_then(|self_message| self_message.username_format)
+                .unwrap_or(self.username_format)
+        } else {
+            self.username_format
         }
     }
 }

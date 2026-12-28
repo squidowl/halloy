@@ -348,7 +348,7 @@ where
         LegacySource::Server(server) => {
             Source::Server(server.map(|server| match server {
                 LegacyServer::Kind(kind) => {
-                    message::source::Server::new(kind, None, None)
+                    message::source::Server::new(kind, None, None, false)
                 }
                 LegacyServer::Details(details) => details,
             }))
