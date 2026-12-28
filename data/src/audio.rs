@@ -1,5 +1,6 @@
 use std::fs::read;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -17,7 +18,7 @@ impl AsRef<[u8]> for Sound {
 
 impl Sound {
     pub fn load(name: &str) -> Result<Sound, LoadError> {
-        let source = if let Ok(internal) = Internal::try_from(name) {
+        let source = if let Ok(internal) = Internal::from_str(name) {
             internal.bytes()
         } else {
             let sound_path = find_external_sound(name)?;
@@ -71,10 +72,10 @@ impl Internal {
     }
 }
 
-impl TryFrom<&str> for Internal {
-    type Error = ();
+impl FromStr for Internal {
+    type Err = ();
 
-    fn try_from(value: &str) -> Result<Self, Self::Error> {
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value.to_lowercase().as_str() {
             "dong" => Ok(Self::Dong),
             "peck" => Ok(Self::Peck),
