@@ -2,10 +2,10 @@ use std::ops::Range;
 
 use data::isupport::CaseMap;
 use data::user::Nick;
-use data::{Config, User, message, metadata, target};
+use data::{Config, User, message, metadata};
 use iced::widget::text;
 
-use crate::Theme;
+use crate::{Theme, theme};
 
 pub fn style(
     nick: &Nick,
@@ -13,10 +13,8 @@ pub fn style(
     config: &Config,
     theme: &Theme,
 ) -> text::highlighter::Style {
-    text::highlighter::Style {
-        color: Some(mention_color(nick, registry, config, theme)),
-        style: None,
-    }
+    theme::nickname::inline(&User::from(nick.clone()), registry, config, theme)
+        .into()
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -67,40 +65,4 @@ impl text::Parser for Parser {
     fn current_line(&self) -> usize {
         self.current_line
     }
-}
-
-pub fn mention_color(
-    nick: &Nick,
-    registry: &dyn metadata::Registry,
-    config: &Config,
-    theme: &Theme,
-) -> iced::Color {
-    if let Some(color) = config.buffer.nickname.color_override(nick.as_str()) {
-        return color;
-    }
-
-    config
-        .display
-        .nickname
-        .contains(&data::config::display::nickname::Metadata::Color)
-        .then(|| {
-            registry.color(&target::Query::from(&User::from(nick.clone())))
-        })
-        .flatten()
-        .map_or_else(
-            || {
-                data::appearance::theme::nickname_color(
-                    theme.styles().buffer.nickname.color,
-                    &config.buffer.nickname.color,
-                    Some(nick.seed()),
-                )
-            },
-            |color| {
-                config.display.adapt_metadata_colors.adapt(
-                    color,
-                    theme.styles().buffer.nickname.color,
-                    theme.styles().buffer.background,
-                )
-            },
-        )
 }

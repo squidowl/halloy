@@ -1,7 +1,5 @@
-use data::appearance::theme::{FontStyle, nickname_color};
+use data::appearance::theme::FontStyle;
 use data::config::buffer::nickname::ExcludeSet;
-use data::config::display::nickname::Metadata;
-use data::target::Query;
 use data::user::Nick;
 use data::{Config, Server, User, isupport, message, metadata, target};
 use iced::widget::text::Span;
@@ -158,38 +156,8 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     focused_fragment_index: Option<usize>,
     exclude_from_detection: Option<NickExclusion<'_>>,
 ) -> Element<'a, M> {
-    let color_from_user = |user: &User| -> Color {
-        if let Some(color) = config
-            .buffer
-            .nickname
-            .color_override(user.nickname().as_str())
-        {
-            return color;
-        }
-
-        config
-            .display
-            .nickname
-            .contains(&Metadata::Color)
-            .then_some(registry)
-            .and_then(|registry| registry.color(&Query::from(user)))
-            .map_or_else(
-                || {
-                    nickname_color(
-                        theme.styles().buffer.nickname.color,
-                        &config.buffer.nickname.color,
-                        Some(user.seed()),
-                    )
-                },
-                |color| {
-                    config.display.adapt_metadata_colors.adapt(
-                        color,
-                        theme.styles().buffer.nickname.color,
-                        theme.styles().buffer.background,
-                    )
-                },
-            )
-    };
+    let nick_style =
+        |user: &User| theme::nickname::inline(user, registry, config, theme);
 
     match content {
         data::message::Content::Plain(text) => {
@@ -328,18 +296,13 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                         .border_maybe(focus_border)
                                         .background_maybe(focus_background)
                                 } else {
-                                    let color = color_from_user(user);
+                                    let style = nick_style(user);
 
                                     span(text)
                                         .font_maybe(
-                                            theme
-                                                .styles()
-                                                .buffer
-                                                .nickname
-                                                .font_style
-                                                .map(font::get),
+                                            style.font_style.map(font::get),
                                         )
-                                        .color(transform_color(color))
+                                        .color(transform_color(style.color))
                                         .border_maybe(focus_border)
                                         .background_maybe(focus_background)
                                         .link(message::Link::User(
@@ -370,18 +333,13 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                         .border_maybe(focus_border)
                                         .background_maybe(focus_background)
                                 } else {
-                                    let color = color_from_user(user);
+                                    let style = nick_style(user);
 
                                     span(text)
                                         .font_maybe(
-                                            theme
-                                                .styles()
-                                                .buffer
-                                                .nickname
-                                                .font_style
-                                                .map(font::get),
+                                            style.font_style.map(font::get),
                                         )
-                                        .color(transform_color(color))
+                                        .color(transform_color(style.color))
                                         .background(
                                             theme.styles().buffer.highlight,
                                         )

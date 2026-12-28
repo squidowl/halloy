@@ -13,6 +13,7 @@ pub mod container;
 pub mod context_menu;
 pub mod font_style;
 pub mod menu;
+pub mod nickname;
 pub mod pane_grid;
 pub mod progress_bar;
 pub mod rule;

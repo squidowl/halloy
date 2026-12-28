@@ -831,7 +831,13 @@ fn mention_chip<'a>(
     config: &'a Config,
     theme: &'a Theme,
 ) -> Element<'a, Message> {
-    let color = spans::mention_color(&nick, registry, config, theme);
+    let style = theme::nickname::inline(
+        &User::from(nick.clone()),
+        registry,
+        config,
+        theme,
+    );
+    let color = style.color;
 
     tooltip(
         button(
@@ -841,6 +847,7 @@ fn mention_chip<'a>(
                     // round to the same pixel
                     text(nick.to_string())
                         .size(font_size)
+                        .font_maybe(style.font_style.map(font::get))
                         .style(move |_| text::Style { color: Some(color) }),
                     // lowercase letters sit below the middle of the line, so
                     // the icon is lowered to match
