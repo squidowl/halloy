@@ -215,28 +215,6 @@ impl Composer {
         by_line
     }
 
-    // backspace at the end of a mention removes the mention before the text
-    pub fn remove_mention_before_cursor(
-        &mut self,
-        message_starts: &[Option<usize>],
-    ) -> bool {
-        if self.content.selection().is_some() {
-            return false;
-        }
-
-        let cursor = self.cursor_offset();
-
-        let Some((_, nick)) = self
-            .mention_ranges(message_starts, None)
-            .into_iter()
-            .find(|(range, _)| range.end == cursor)
-        else {
-            return false;
-        };
-
-        self.draft.remove_mentions(&nick)
-    }
-
     fn mention_ranges(
         &self,
         message_starts: &[Option<usize>],

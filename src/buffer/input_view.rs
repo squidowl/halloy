@@ -1869,21 +1869,6 @@ impl State {
                     return (Task::none(), Some(Event::ExitFocus));
                 }
 
-                if matches!(
-                    action,
-                    text_editor::Action::Edit(text_editor::Edit::Backspace)
-                ) && self
-                    .remove_mention_before_cursor(buffer, clients, config)
-                {
-                    // closes a picker left open by tab cycling
-                    self.process_completion_and_notice(
-                        buffer, clients, storage, config,
-                    );
-                    self.record_draft(buffer, storage);
-
-                    return (Task::none(), None);
-                }
-
                 self.composer.perform(action.clone());
 
                 match &action {
@@ -3075,23 +3060,6 @@ impl State {
             (config.buffer.mentions.mode == mentions::Mode::Implicit)
                 .then_some(&lookup),
         )
-    }
-
-    fn remove_mention_before_cursor(
-        &mut self,
-        buffer: &buffer::Upstream,
-        clients: &client::Map,
-        config: &Config,
-    ) -> bool {
-        if !clients.get_server_can_send_mentions(buffer.as_server()) {
-            return false;
-        }
-
-        self.reparse_if_changed(buffer, clients, config);
-
-        let message_starts = self.message_starts();
-
-        self.composer.remove_mention_before_cursor(&message_starts)
     }
 
     /// `mentions` along with the nickname being replied to
