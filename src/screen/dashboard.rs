@@ -1491,14 +1491,8 @@ impl Dashboard {
                                 None,
                             );
                         }
-                        if state.buffer.close_picker() {
-                            return (Task::none(), None);
-                        // We only want to call clear_draft_reply if
-                        // close_picker does not return true.
-                        } else if state
-                            .buffer
-                            .clear_draft_reply(storage, config)
-                        {
+
+                        if state.buffer.escape(clients, storage, config) {
                             return (Task::none(), None);
                         }
                     }

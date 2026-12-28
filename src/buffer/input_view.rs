@@ -1814,16 +1814,7 @@ impl State {
                 (self.focus(), None)
             }
             Message::RemoveMention(nick) => {
-                self.composer.remove_mention(&nick);
-
-                if let Some(reply) = &mut self.draft_reply
-                    && Nick::from_str(&reply.nick, self.composer.casemapping())
-                        == nick
-                {
-                    reply.mention_author = false;
-                }
-
-                self.record_draft(buffer, storage);
+                self.remove_mention(&nick, buffer, storage);
 
                 (self.focus(), None)
             }
@@ -2981,8 +2972,72 @@ impl State {
         self.record_draft(&buffer, storage);
     }
 
-    pub fn close_picker(&mut self) -> bool {
+    pub fn escape(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        storage: &mut storage::Manager,
+        config: &Config,
+    ) -> bool {
+        if self.remove_mention_before_cursor(buffer, clients, storage, config) {
+            self.completion.close_picker();
+
+            return true;
+        }
+
         self.completion.close_picker()
+            || self.clear_draft_reply(buffer, storage, config)
+    }
+
+    fn remove_mention_before_cursor(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        storage: &mut storage::Manager,
+        config: &Config,
+    ) -> bool {
+        // without server support, mentions come from the text alone
+        if !clients.get_server_can_send_mentions(buffer.as_server()) {
+            return false;
+        }
+
+        self.reparse_if_changed(buffer, clients, config);
+
+        let suffixes =
+            &config.buffer.text_input.autocomplete.completion_suffixes;
+        let separators = suffixes
+            .iter()
+            .map(String::as_str)
+            .chain([" "])
+            .collect::<Vec<_>>();
+
+        let Some(nick) = self
+            .composer
+            .mention_before_cursor(&self.message_starts(), &separators)
+        else {
+            return false;
+        };
+
+        self.remove_mention(&nick, buffer, storage);
+
+        true
+    }
+
+    fn remove_mention(
+        &mut self,
+        nick: &Nick,
+        buffer: &buffer::Upstream,
+        storage: &mut storage::Manager,
+    ) {
+        self.composer.remove_mention(nick);
+
+        if let Some(reply) = &mut self.draft_reply
+            && Nick::from_str(&reply.nick, self.composer.casemapping()) == *nick
+        {
+            reply.mention_author = false;
+        }
+
+        self.record_draft(buffer, storage);
     }
 
     fn record_draft(
@@ -3085,7 +3140,7 @@ impl State {
             .filter(|nick| Some(nick) != our_nick)
     }
 
-    pub fn clear_draft_reply(
+    fn clear_draft_reply(
         &mut self,
         buffer: &buffer::Upstream,
         storage: &mut storage::Manager,

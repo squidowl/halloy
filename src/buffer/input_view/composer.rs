@@ -215,6 +215,27 @@ impl Composer {
         by_line
     }
 
+    pub fn mention_before_cursor(
+        &self,
+        message_starts: &[Option<usize>],
+        separators: &[&str],
+    ) -> Option<Nick> {
+        if self.content.selection().is_some() {
+            return None;
+        }
+
+        let cursor = self.cursor_offset();
+
+        self.mention_ranges(message_starts, None)
+            .into_iter()
+            .find(|(range, _)| {
+                self.draft.text.get(range.end..cursor).is_some_and(|gap| {
+                    gap.is_empty() || separators.contains(&gap)
+                })
+            })
+            .map(|(_, nick)| nick)
+    }
+
     fn mention_ranges(
         &self,
         message_starts: &[Option<usize>],

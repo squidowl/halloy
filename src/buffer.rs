@@ -1211,24 +1211,10 @@ impl Buffer {
             .map(scroll_view::State::is_scrolled_to_bottom)
     }
 
-    pub fn close_picker(&mut self) -> bool {
-        match self {
-            Buffer::Empty
-            | Buffer::FileTransfers(_)
-            | Buffer::Logs(_)
-            | Buffer::Highlights(_)
-            | Buffer::ChannelDiscovery(_)
-            | Buffer::Search(_)
-            | Buffer::ChannelMonitor(_)
-            | Buffer::ConfigEditor(_) => false,
-            Buffer::Server(state) => state.input_view.close_picker(),
-            Buffer::Channel(state) => state.input_view.close_picker(),
-            Buffer::Query(state) => state.input_view.close_picker(),
-        }
-    }
-
-    pub fn clear_draft_reply(
+    /// runs the input's part of escape. true if an action was made.
+    pub fn escape(
         &mut self,
+        clients: &client::Map,
         storage: &mut storage::Manager,
         config: &Config,
     ) -> bool {
@@ -1241,21 +1227,21 @@ impl Buffer {
             | Buffer::Search(_)
             | Buffer::ChannelMonitor(_)
             | Buffer::ConfigEditor(_) => false,
-            Buffer::Server(state) => state.input_view.clear_draft_reply(
-                &state.buffer,
-                storage,
-                config,
-            ),
-            Buffer::Channel(state) => state.input_view.clear_draft_reply(
-                &state.buffer,
-                storage,
-                config,
-            ),
-            Buffer::Query(state) => state.input_view.clear_draft_reply(
-                &state.buffer,
-                storage,
-                config,
-            ),
+            Buffer::Server(state) => {
+                state
+                    .input_view
+                    .escape(&state.buffer, clients, storage, config)
+            }
+            Buffer::Channel(state) => {
+                state
+                    .input_view
+                    .escape(&state.buffer, clients, storage, config)
+            }
+            Buffer::Query(state) => {
+                state
+                    .input_view
+                    .escape(&state.buffer, clients, storage, config)
+            }
         }
     }
 
