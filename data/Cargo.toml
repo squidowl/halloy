@@ -45,7 +45,12 @@ nom = { workspace = true }
 percent-encoding = { workspace = true }
 image = { workspace = true }
 dirs = { workspace = true }
-keyring-core = "1"
+keyring = { version = "5.0.0-alpha.2", features = [
+    "keychain",
+    "windows",
+    "zsecret",
+    "portal",
+] }
 rusqlite = { version = "0.40", features = ["bundled"] }
 
 equivalent = "1.0"
@@ -83,19 +88,10 @@ icu_time = "2.4"
 bitflags = "2.13.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-apple-native-keyring-store = { version = "1", default-features = false, features = [
-    "keychain",
-] }
 core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-zbus-secret-service-keyring-store = { version = "1", features = [
-    "rt-tokio-crypto-rust",
-] }
-
 [target.'cfg(windows)'.dependencies]
-windows-native-keyring-store = { version = "1", default-features = false }
 windows-sys = { version = "0.61", features = ["Win32"] }
 
 [dev-dependencies]

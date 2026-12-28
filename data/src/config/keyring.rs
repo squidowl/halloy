@@ -1,3 +1,4 @@
+use keyring::AutoEntry;
 use serde::{Deserialize, Deserializer};
 
 use super::Error;
@@ -112,14 +113,13 @@ pub async fn set_password(key: &str, password: &str) -> Result<(), Error> {
 fn get_password_blocking(key: &str) -> Result<Option<String>, Error> {
     #[cfg(windows)]
     validate_key(key)?;
-    ensure_default_store().map_err(|error| keyring_error(key, error))?;
 
-    let entry = keyring_core::Entry::new(SERVICE, key)
+    let entry = AutoEntry::new(SERVICE, key)
         .map_err(|error| keyring_error(key, error))?;
 
     match entry.get_password() {
         Ok(password) => Ok(Some(password)),
-        Err(keyring_core::Error::NoEntry) => Ok(None),
+        Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(keyring_error(key, error)),
     }
 }
@@ -127,9 +127,8 @@ fn get_password_blocking(key: &str) -> Result<Option<String>, Error> {
 fn set_password_blocking(key: &str, password: &str) -> Result<(), Error> {
     #[cfg(windows)]
     validate_key(key)?;
-    ensure_default_store().map_err(|error| keyring_error(key, error))?;
 
-    let entry = keyring_core::Entry::new(SERVICE, key)
+    let entry = AutoEntry::new(SERVICE, key)
         .map_err(|error| keyring_error(key, error))?;
 
     entry
@@ -157,55 +156,11 @@ fn exceeds_windows_username_limit(key: &str) -> bool {
     key.encode_utf16().count() > WINDOWS_MAX_USERNAME_LEN
 }
 
-fn ensure_default_store() -> keyring_core::Result<()> {
-    if keyring_core::get_default_store().is_some() {
-        return Ok(());
-    }
-
-    set_platform_default_store()
-}
-
 fn keyring_error(key: impl Into<String>, error: impl ToString) -> Error {
     Error::Keyring {
         key: key.into(),
         error: error.to_string(),
     }
-}
-
-#[cfg(target_os = "macos")]
-fn set_platform_default_store() -> keyring_core::Result<()> {
-    use apple_native_keyring_store::keychain::Store;
-
-    keyring_core::set_default_store(Store::new()?);
-    Ok(())
-}
-
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
-fn set_platform_default_store() -> keyring_core::Result<()> {
-    use zbus_secret_service_keyring_store::Store;
-
-    keyring_core::set_default_store(Store::new()?);
-    Ok(())
-}
-
-#[cfg(windows)]
-fn set_platform_default_store() -> keyring_core::Result<()> {
-    use windows_native_keyring_store::Store;
-
-    keyring_core::set_default_store(Store::new()?);
-    Ok(())
-}
-
-#[cfg(not(any(
-    target_os = "macos",
-    target_os = "linux",
-    target_os = "freebsd",
-    windows
-)))]
-fn set_platform_default_store() -> keyring_core::Result<()> {
-    Err(keyring_core::Error::NotSupportedByStore(
-        "No platform keyring store is configured for this target".to_string(),
-    ))
 }
 
 #[cfg(test)]
