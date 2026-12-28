@@ -90,7 +90,7 @@ jobs:
         if: matrix.target.target == 'macos'
         run: cargo clippy --locked --profile ci --workspace --all-targets --target x86_64-apple-darwin -- -D warnings
 
-      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
         with:
           tool: cargo-nextest
       - name: Test
