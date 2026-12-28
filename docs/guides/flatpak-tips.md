@@ -24,13 +24,10 @@ You can follow our [issue here](https://github.com/flathub/org.squidowl.halloy/i
 
 ## Keyring access
 
-To access keyrings while running in Flatpak, you will need to manually grant your install of
-Halloy access to the system keyring. You can do this by running:
+Halloy uses the Secret portal to store passwords when Flatpak has no access to Secret Service.
 
-
-```bash
-flatpak override --user --talk-name=org.freedesktop.secrets org.squidowl.halloy
-```
+If you previously granted access to `org.freedesktop.secrets`, Halloy continues
+to use Secret Service so your existing passwords remain available.
 
 ## Filesystem access for file transfers
 
