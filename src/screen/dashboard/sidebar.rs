@@ -2,6 +2,7 @@ use std::{convert, iter};
 
 use data::buffer::{Buffer, BufferRef};
 use data::client::{self, ClientsContext};
+use data::config::actions::MiddleClickAction;
 use data::config::server::SidebarVisibility;
 use data::config::sidebar::{InternalBuffer, PrimaryIcon, TypingBuffer};
 use data::config::{self, Config, sidebar};
@@ -14,8 +15,8 @@ use data::{
 use iced::Length::Shrink;
 use iced::widget::text::{Ellipsis, LineHeight, Wrapping};
 use iced::widget::{
-    Scrollable, Space, button, column, container, pane_grid, row, rule,
-    scrollable, space, stack,
+    Scrollable, Space, button, column, container, mouse_area, pane_grid, row,
+    rule, scrollable, space, stack,
 };
 use iced::{
     Alignment, Border, ContentFit, Length, Padding, Task, Widget, mouse,
@@ -1913,6 +1914,18 @@ fn upstream_buffer_button<'a>(
     } else {
         base.boxed()
     };
+
+    let base: Element<'a, Message> =
+        match (config.actions.sidebar.middle_click, buffer) {
+            // Matches the "Close channel" / "Close query" context menu entry
+            (
+                Some(MiddleClickAction::CloseBuffer),
+                buffer::Upstream::Channel(_, _) | buffer::Upstream::Query(_, _),
+            ) => mouse_area(base)
+                .on_middle_press(Message::Leave((*buffer).clone()))
+                .boxed(),
+            _ => base,
+        };
 
     upstream_buffer_context_menu(
         context,
