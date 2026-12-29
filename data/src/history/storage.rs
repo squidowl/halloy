@@ -303,6 +303,7 @@ impl Manager {
                         kind: source::server::Kind::ChangeNick,
                         nick: Some(old_nick),
                         change: Some(source::server::Change::Nick(new_nick)),
+                        ..
                     })) = &message.inner.source
                     && let Some(time) = storage.last_seen.remove(old_nick)
                     && storage
@@ -1466,7 +1467,12 @@ fn process_appended_messages(
                 index >= appended_at
                     && buffer_config
                         .server_messages
-                        .smart(source.as_ref().map(|source| source.kind))
+                        .smart(
+                            source.as_ref().map(|source| source.kind),
+                            source
+                                .as_ref()
+                                .is_some_and(|source| source.is_ours),
+                        )
                         .is_some()
             }
             Source::Internal(source::Internal::Status(status)) => {
@@ -1577,7 +1583,12 @@ fn block_messages(
                     {
                         message.blocked = true;
                     } else if let Some(seconds) =
-                        buffer_config.server_messages.smart(source_kind)
+                        buffer_config.server_messages.smart(
+                            source_kind,
+                            source
+                                .as_ref()
+                                .is_some_and(|source| source.is_ours),
+                        )
                         && let Some(nick) = source
                             .as_ref()
                             .and_then(|source| source.nick.as_ref())

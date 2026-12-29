@@ -18,6 +18,9 @@ Added:
   - `buffer.mentions.mode` chooses whether only completed nicknames are mentioned (`explicit`) or also nicknames typed out in full (`implicit`)
   - `buffer.mentions.show_bar` can be set to disable the bar that appears above messages
 - Typing `@` triggers nick autocompletion
+- New `channel_monitor` shortcut
+- `buffer.server_messages.<server_message>.self` setting tables were added to allow customization of your own server messages distinct from how everyone else's server messages are handled
+- `buffer.server_messages.condense.format_self` setting added to allow customizing the format of your own server messages in condensed messages distinct from how everyone else's server messages are formatted
 
 Fixed:
 
@@ -53,7 +56,7 @@ Thanks:
 
 - Contributions: @auronandace, @kasper93, @furudean, @rtmongold, @ransagy
 - Bug reports: @makoConstruct, steinex
-- Feature requests: @sebbu2, @Victorious3, @RoboDanjal
+- Feature requests: @sebbu2, @Victorious3, @RoboDanjal, @hulleyrob, Robbler
 
 # 2026.10.1 (2026-12-05)
 

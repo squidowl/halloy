@@ -152,7 +152,7 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "NSURL",
 ] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 iced = { workspace = true, features = [
     "wayland",
     "wayland-decorations",
@@ -161,7 +161,7 @@ iced = { workspace = true, features = [
 ] }
 zbus = { version = "6.3", default-features = false, features = ["tokio"] }
 
-[target.'cfg(target_os = "linux")'.dev-dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
 iced = { workspace = true, features = [
     "wayland",
     "wayland-decorations",

@@ -310,10 +310,8 @@ impl Model {
                             .position(|message| {
                                 *message.time() <= display_read_marker
                             })
-                            .map_or_else(
-                                || 0, // Backlog is before current, limited view of messages
-                                |position| processed.len() - position,
-                            )
+                            // Backlog is before current, limited view of messages
+                            .map_or(0, |position| processed.len() - position)
                     });
 
                 let new_messages = processed.split_off(split_at);

@@ -136,7 +136,7 @@ pub fn animate_for_buffer<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let dot_opacities = animation
         .filter(|_| animation_config.is_enabled(is_focused_window))
-        .map_or_else(|| [DOT_BASE_OPACITY; DOT_COUNT], Animation::opacities);
+        .map_or([DOT_BASE_OPACITY; DOT_COUNT], Animation::opacities);
     let dot_font_size =
         animation_config.size.map_or(font_size * 0.33, f32::from);
 
@@ -163,7 +163,7 @@ pub fn animate_for_sidebar<'a, Message: 'a>(
 ) -> Element<'a, Message> {
     let dot_opacities = animation
         .filter(|_| animation_config.is_enabled(is_focused_window))
-        .map_or_else(|| [DOT_BASE_OPACITY; DOT_COUNT], Animation::opacities);
+        .map_or([DOT_BASE_OPACITY; DOT_COUNT], Animation::opacities);
 
     row((0..DOT_COUNT).zip(dot_opacities).map(|(_, opacity)| {
         let color = Color {

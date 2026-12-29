@@ -1210,10 +1210,7 @@ impl State {
                                 })
                             });
 
-                        image.map_or_else(
-                            || Event::OpenUrl(url),
-                            Event::ImagePreview,
-                        )
+                        image.map_or(Event::OpenUrl(url), Event::ImagePreview)
                     }
                 };
 

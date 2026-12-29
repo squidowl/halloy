@@ -395,11 +395,7 @@ pub struct Storage {
 impl Storage {
     pub fn get<'a>(&'a self, buffer: &buffer::Upstream) -> Cache<'a> {
         Cache {
-            history: self
-                .sent
-                .get(buffer)
-                .map(Vec::as_slice)
-                .unwrap_or_default(),
+            history: self.sent.get(buffer).map_or_default(Vec::as_slice),
             draft: self.draft_messages.get(buffer),
             draft_reply: self.draft_reply.get(buffer),
             cursor_position: self.cursor_position.get(buffer),
