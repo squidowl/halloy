@@ -198,6 +198,18 @@ impl Parsed {
         }
     }
 
+    pub fn is_message_to_buffer(&self, casemapping: isupport::CaseMap) -> bool {
+        match self {
+            Parsed::Input(input)
+                if matches!(input.command(), Some(command::Irc::Me(..))) =>
+            {
+                true
+            }
+            Parsed::Input(_) => self.multiline_content(casemapping).is_some(),
+            Parsed::Internal(_) | Parsed::CodeFence(_) => false,
+        }
+    }
+
     pub fn multiline_batch_kind(
         &self,
         casemapping: isupport::CaseMap,

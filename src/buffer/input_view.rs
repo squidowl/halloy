@@ -2539,6 +2539,12 @@ impl State {
         storage: &mut storage::Manager,
         config: &Config,
     ) -> (Task<Message>, Option<Event>) {
+        // a reply belongs to the next message to this buffer, not to commands
+        // or messages sent elsewhere
+        let is_message = parsed.is_message_to_buffer(
+            clients.get_server_casemapping_or_default(buffer.as_server()),
+        );
+
         let input = match parsed {
             input::Parsed::Internal(command) => {
                 match command {
@@ -2895,13 +2901,15 @@ impl State {
         let storage_updates = if let Some(command) = input.into_command(buffer)
         {
             let mentions =
-                if clients.get_server_can_send_mentions(buffer.as_server()) {
+                if !clients.get_server_can_send_mentions(buffer.as_server()) {
+                    vec![]
+                } else if is_message {
                     self.with_reply_mention(
                         clients.nickname(buffer.as_server()),
                         mentions,
                     )
                 } else {
-                    vec![]
+                    mentions.to_vec()
                 };
 
             clients.send_from_buffer(
@@ -2911,6 +2919,7 @@ impl State {
                     reply_to: self
                         .draft_reply
                         .as_ref()
+                        .filter(|_| is_message)
                         .map(|input::DraftReply { id, .. }| id),
                     mentions: &mentions,
                 },
@@ -2931,8 +2940,10 @@ impl State {
             );
         }
 
-        self.reply_preview = None;
-        self.draft_reply = None;
+        if is_message {
+            self.reply_preview = None;
+            self.draft_reply = None;
+        }
 
         (
             Task::none(),
