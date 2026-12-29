@@ -274,6 +274,18 @@ impl Completion {
         }
     }
 
+    pub fn picker_shown(&self, config: &Config) -> bool {
+        matches!(self.emojis, Emojis::Selecting { .. })
+            || self.words.is_shown()
+            || match self.commands {
+                Commands::Idle => false,
+                Commands::Selecting { .. } => true,
+                Commands::Selected { .. } => {
+                    config.buffer.commands.show_description
+                }
+            }
+    }
+
     pub fn close_picker(&mut self) -> bool {
         // Close pickers in from top to bottom, as shown in `view`.
         if matches!(self.emojis, Emojis::Selecting { .. }) {
@@ -2148,6 +2160,18 @@ enum Words {
 }
 
 impl Words {
+    fn is_shown(&self) -> bool {
+        matches!(
+            self,
+            Self::Selecting {
+                prompt,
+                show_picker: true,
+                filtered,
+                ..
+            } if filtered.len() > 1 || prompt.starts_with('@')
+        )
+    }
+
     fn set_selecting(
         &mut self,
         prompt: String,
@@ -2504,11 +2528,10 @@ impl Words {
         match self {
             Self::Idle | Self::Selected { .. } => None,
             Self::Selecting {
-                prompt,
-                show_picker: true,
                 highlighted,
                 filtered,
-            } if filtered.len() > 1 || prompt.starts_with('@') => {
+                ..
+            } if self.is_shown() => {
                 let skip = {
                     let index = if let Some(index) = highlighted {
                         *index

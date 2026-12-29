@@ -2947,6 +2947,7 @@ impl Dashboard {
             Copy => {
                 if let Some((window, pane, state)) = self.get_focused()
                     && state.buffer.in_focus_mode()
+                    && !state.buffer.in_control_focus()
                     && let Some(msg) = state.buffer.focus_action_message(
                         buffer::FocusAction::CopyText,
                         clients,
@@ -3005,7 +3006,20 @@ impl Dashboard {
                     return Task::none();
                 };
 
+                let in_control = state.buffer.in_control_focus();
+
                 let msg = match command {
+                    FocusCommand::Activate | FocusCommand::ActivateAlt
+                        if in_control =>
+                    {
+                        state.buffer.activate_control_message()
+                    }
+                    FocusCommand::Redact if in_control => {
+                        state.buffer.remove_control_message()
+                    }
+                    FocusCommand::Reply | FocusCommand::React if in_control => {
+                        None
+                    }
                     FocusCommand::Up
                     | FocusCommand::Down
                     | FocusCommand::Left

@@ -1300,8 +1300,14 @@ impl Buffer {
 
     pub fn in_focus_mode(&self) -> bool {
         match self {
-            Buffer::Channel(state) => state.message_focus.is_focused(),
-            Buffer::Query(state) => state.message_focus.is_focused(),
+            Buffer::Channel(state) => {
+                state.message_focus.is_focused()
+                    || state.input_view.control_focused()
+            }
+            Buffer::Query(state) => {
+                state.message_focus.is_focused()
+                    || state.input_view.control_focused()
+            }
             _ => false,
         }
     }
@@ -1309,9 +1315,46 @@ impl Buffer {
     // Returns whether the buffer was in focus mode
     pub fn clear_focus_mode(&mut self) -> bool {
         match self {
-            Buffer::Channel(state) => state.message_focus.clear(),
-            Buffer::Query(state) => state.message_focus.clear(),
+            Buffer::Channel(state) => {
+                state.message_focus.clear()
+                    | state.input_view.clear_control_focus()
+            }
+            Buffer::Query(state) => {
+                state.message_focus.clear()
+                    | state.input_view.clear_control_focus()
+            }
             _ => false,
+        }
+    }
+
+    pub fn in_control_focus(&self) -> bool {
+        match self {
+            Buffer::Channel(state) => state.input_view.control_focused(),
+            Buffer::Query(state) => state.input_view.control_focused(),
+            _ => false,
+        }
+    }
+
+    pub fn activate_control_message(&self) -> Option<Message> {
+        self.input_view_message(input_view::Message::ActivateFocusedControl)
+    }
+
+    pub fn remove_control_message(&self) -> Option<Message> {
+        self.input_view_message(input_view::Message::RemoveFocusedControl)
+    }
+
+    fn input_view_message(
+        &self,
+        message: input_view::Message,
+    ) -> Option<Message> {
+        match self {
+            Buffer::Channel(_) => {
+                Some(Message::Channel(channel::Message::InputView(message)))
+            }
+            Buffer::Query(_) => {
+                Some(Message::Query(query::Message::InputView(message)))
+            }
+            _ => None,
         }
     }
 

@@ -42,7 +42,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use self::completion::Completion;
 use self::composer::Composer;
 use self::exec::run as execute_shell_command;
-use super::message_focus::FocusDirection;
+use super::message_focus::{FocusDirection, focus_outline_when};
 use crate::widget::key_press::is_numpad;
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
@@ -149,6 +149,8 @@ pub enum Message {
     },
     ClearDraftReply,
     RemoveMention(Nick),
+    ActivateFocusedControl,
+    RemoveFocusedControl,
     JoinChannel,
     NavigateFocus(FocusDirection, bool),
     ExitFocus,
@@ -501,7 +503,7 @@ pub fn view<'a>(
                     }
                 };
             let width = if state.uploading > 1 { 28 } else { 23 };
-            tooltip(
+            let spinner = tooltip(
                 mouse_area(
                     button(center(icon))
                         .padding(4)
@@ -519,15 +521,23 @@ pub fn view<'a>(
                 )
                 .on_enter(Message::SpinnerHovered(true))
                 .on_exit(Message::SpinnerHovered(false)),
-                Some("Cancel uploads"),
+                config
+                    .tooltips
+                    .show_for_buttons()
+                    .then_some("Cancel uploads"),
                 tooltip::Position::Top,
                 theme,
+            );
+
+            hover_while_focused(
+                spinner,
+                state.focused_control == Some(Control::CancelUploads),
             )
         });
 
     let maybe_upload_button =
         (filehost_url.is_some() && config.filehost.button()).then(|| {
-            tooltip(
+            let button = tooltip(
                 button(center(crate::icon::plus().size(15)))
                     .padding(4)
                     .width(23)
@@ -539,6 +549,11 @@ pub fn view<'a>(
                 config.tooltips.show_for_buttons().then_some("Upload file"),
                 tooltip::Position::Top,
                 theme,
+            );
+
+            hover_while_focused(
+                button,
+                state.focused_control == Some(Control::Upload),
             )
         });
 
@@ -551,6 +566,7 @@ pub fn view<'a>(
     let maybe_draft_bar = draft_bar(
         state.reply_preview.as_ref(),
         mentions,
+        state.focused_control.as_ref(),
         channel_users,
         registry,
         config,
@@ -693,6 +709,7 @@ fn maybe_our_user<'a>(
 fn draft_bar<'a>(
     reply_preview: Option<&'a message::ReplyPreview>,
     mentions: Vec<Nick>,
+    focused: Option<&Control>,
     channel_users: Option<&'a ChannelUsers>,
     registry: &'a dyn metadata::Registry,
     config: &'a Config,
@@ -745,7 +762,12 @@ fn draft_bar<'a>(
         .align_y(Alignment::Center);
 
         let chips = row(mentions.into_iter().map(|nick| {
-            mention_chip(nick, font_size, registry, config, theme)
+            let is_focused = focused == Some(&Control::Mention(nick.clone()));
+
+            hover_while_focused(
+                mention_chip(nick, font_size, registry, config, theme),
+                is_focused,
+            )
         }));
 
         // the chips' own padding separates them from the heading
@@ -753,7 +775,7 @@ fn draft_bar<'a>(
     });
 
     let remove_reply = reply.is_some().then(|| {
-        tooltip(
+        let button = tooltip(
             button(center(crate::icon::cancel()))
                 .on_press(Message::ClearDraftReply)
                 .width(20)
@@ -762,16 +784,20 @@ fn draft_bar<'a>(
                     theme::button::secondary(theme, status, false)
                 })
                 .padding(5),
-            Some(format!(
-                "Remove reply ({})",
-                shortcut::KeyBind::from((
-                    Key::Named(key::Named::Escape),
-                    keyboard::Modifiers::default()
-                ))
-            )),
+            config.tooltips.show_for_buttons().then(|| {
+                format!(
+                    "Remove reply ({})",
+                    shortcut::KeyBind::from((
+                        Key::Named(key::Named::Escape),
+                        keyboard::Modifiers::default()
+                    ))
+                )
+            }),
             widget::tooltip::Position::Top,
             theme,
-        )
+        );
+
+        hover_while_focused(button, focused == Some(&Control::Reply))
     });
 
     // the reply preview takes the free space and truncates first
@@ -789,6 +815,45 @@ fn draft_bar<'a>(
         .align_y(Alignment::Center);
 
     Some(container(content).padding([4, 8]).into())
+}
+
+// a focused control sees the cursor over it, so it shows its hover style and
+// tooltip. clicks keep the real cursor.
+fn hover_while_focused<'a>(
+    content: Element<'a, Message>,
+    is_focused: bool,
+) -> Element<'a, Message> {
+    let hovered = decorate(content).update(
+        move |_state: &mut (),
+              inner: &mut Element<'a, Message>,
+              tree: &mut Tree,
+              event: &iced::Event,
+              layout: Layout,
+              cursor: mouse::Cursor,
+              renderer: &Renderer,
+              shell: &mut Shell<'_, Message>,
+              viewport: &iced::Rectangle| {
+            let is_click = matches!(
+                event,
+                iced::Event::Mouse(
+                    mouse::Event::ButtonPressed { .. }
+                        | mouse::Event::ButtonReleased(_)
+                ) | iced::Event::Touch(_)
+            );
+
+            let cursor = if !is_focused || is_click {
+                cursor
+            } else {
+                mouse::Cursor::Available(layout.bounds().center())
+            };
+
+            inner
+                .as_widget_mut()
+                .update(tree, event, layout, cursor, renderer, shell, viewport);
+        },
+    );
+
+    focus_outline_when(hovered.into(), is_focused)
 }
 
 /// resolves a nickname typed in the draft to the user it would mention
@@ -863,7 +928,10 @@ fn mention_chip<'a>(
         .height(20)
         .padding([0, 5])
         .style(theme::button::ghost),
-        Some("Remove highlight"),
+        config
+            .tooltips
+            .show_for_buttons()
+            .then_some("Remove highlight"),
         widget::tooltip::Position::Top,
         theme,
     )
@@ -941,6 +1009,22 @@ pub struct State {
     upload_abort_handles: Vec<futures::future::AbortHandle>,
     draft_reply: Option<input::DraftReply>,
     reply_preview: Option<message::ReplyPreview>,
+    focused_control: Option<Control>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Control {
+    Mention(Nick),
+    Reply,
+    Input,
+    CancelUploads,
+    Upload,
+}
+
+impl Control {
+    fn is_right(&self) -> bool {
+        matches!(self, Self::Reply | Self::CancelUploads | Self::Upload)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -968,6 +1052,7 @@ impl Default for State {
             upload_abort_handles: Vec::new(),
             draft_reply: None,
             reply_preview: None,
+            focused_control: None,
         }
     }
 }
@@ -1720,7 +1805,11 @@ impl State {
             Message::NavigateFocus(direction, repeat) => {
                 (Task::none(), Some(Event::NavigateFocus(direction, repeat)))
             }
-            Message::ExitFocus => (self.focus(), Some(Event::ExitFocus)),
+            Message::ExitFocus => {
+                self.focused_control = None;
+
+                (self.focus(), Some(Event::ExitFocus))
+            }
             Message::FocusAction(action) => {
                 (Task::none(), Some(Event::FocusAction(action)))
             }
@@ -1818,6 +1907,57 @@ impl State {
 
                 (self.focus(), None)
             }
+            Message::ActivateFocusedControl => {
+                let focused = self.focused_control.take().filter(|control| {
+                    self.is_shown(control, buffer, clients, config)
+                });
+
+                match focused {
+                    Some(control @ (Control::Mention(_) | Control::Reply)) => {
+                        self.remove_draft_bar_item(
+                            &control, buffer, clients, storage, config,
+                        )
+                    }
+                    Some(Control::CancelUploads) => (
+                        Task::batch([
+                            self.focus(),
+                            Task::done(Message::CancelUploads),
+                        ]),
+                        Some(Event::ExitFocus),
+                    ),
+                    Some(Control::Upload) => (
+                        Task::batch([
+                            self.focus(),
+                            Task::done(Message::UploadFile),
+                        ]),
+                        Some(Event::ExitFocus),
+                    ),
+                    Some(Control::Input) | None => {
+                        (self.focus(), Some(Event::ExitFocus))
+                    }
+                }
+            }
+            Message::RemoveFocusedControl => {
+                let Some(control) = self.focused_control.clone() else {
+                    return (Task::none(), None);
+                };
+
+                if !self.is_shown(&control, buffer, clients, config) {
+                    self.focused_control = None;
+
+                    return (self.focus(), Some(Event::ExitFocus));
+                }
+
+                match control {
+                    Control::Mention(_) | Control::Reply => self
+                        .remove_draft_bar_item(
+                            &control, buffer, clients, storage, config,
+                        ),
+                    Control::Input
+                    | Control::CancelUploads
+                    | Control::Upload => (Task::none(), None),
+                }
+            }
             Message::JoinChannel => {
                 if let Upstream::Channel(server, channel) = buffer {
                     clients.join(server, slice::from_ref(channel));
@@ -1832,6 +1972,25 @@ impl State {
                     self.next_upload_id = 0;
                 }
 
+                let focus_task = if self.uploading == 0
+                    && self.focused_control == Some(Control::CancelUploads)
+                {
+                    let next = if self.is_shown(
+                        &Control::Upload,
+                        buffer,
+                        clients,
+                        config,
+                    ) {
+                        Control::Upload
+                    } else {
+                        Control::Input
+                    };
+
+                    self.focus_control(next)
+                } else {
+                    Task::none()
+                };
+
                 let ghost = upload_ghost(id);
 
                 self.composer.modify(|content| {
@@ -1839,7 +1998,7 @@ impl State {
                 });
                 self.record_draft(buffer, storage);
 
-                (Task::none(), None)
+                (focus_task, None)
             }
             Message::Kill(kill, save_to_clipboard) => {
                 let task = self.composer.modify(|content| {
@@ -1854,9 +2013,11 @@ impl State {
                 (task, None)
             }
             Message::Action(action) => {
-                if in_focus_mode
+                if (in_focus_mode || self.focused_control.is_some())
                     && matches!(action, text_editor::Action::Click(_, _))
                 {
+                    self.focused_control = None;
+
                     return (Task::none(), Some(Event::ExitFocus));
                 }
 
@@ -2979,6 +3140,10 @@ impl State {
         storage: &mut storage::Manager,
         config: &Config,
     ) -> bool {
+        if self.completion.picker_shown(config) {
+            return self.completion.close_picker();
+        }
+
         if self.remove_mention_before_cursor(buffer, clients, storage, config) {
             self.completion.close_picker();
 
@@ -3115,6 +3280,197 @@ impl State {
             (config.buffer.mentions.mode == mentions::Mode::Implicit)
                 .then_some(&lookup),
         )
+    }
+
+    fn draft_bar_items(
+        &self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> Vec<Control> {
+        let can_send_mentions =
+            clients.get_server_can_send_mentions(buffer.as_server());
+
+        let mentions = if can_send_mentions && config.buffer.mentions.show_bar {
+            self.with_reply_mention(
+                clients.nickname(buffer.as_server()),
+                self.mentions_by_line(
+                    user_lookup(buffer, clients),
+                    can_send_mentions,
+                    config,
+                )
+                .iter()
+                .flatten(),
+            )
+        } else {
+            vec![]
+        };
+
+        mentions
+            .into_iter()
+            .map(Control::Mention)
+            .chain(self.reply_preview.is_some().then_some(Control::Reply))
+            .collect()
+    }
+
+    fn control_rows(
+        &self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> [Vec<Control>; 2] {
+        let has_filehost = clients.get_filehost(buffer.as_server()).is_some();
+
+        let input_row = [
+            Some(Control::Input),
+            (has_filehost && self.uploading > 0)
+                .then_some(Control::CancelUploads),
+            (has_filehost && config.filehost.button())
+                .then_some(Control::Upload),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+
+        [self.draft_bar_items(buffer, clients, config), input_row]
+    }
+
+    pub fn focused_control(&self) -> Control {
+        self.focused_control.clone().unwrap_or(Control::Input)
+    }
+
+    pub fn control_focused(&self) -> bool {
+        self.focused_control.is_some()
+    }
+
+    pub fn clear_control_focus(&mut self) -> bool {
+        self.focused_control.take().is_some()
+    }
+
+    pub fn focus_control(&mut self, control: Control) -> Task<Message> {
+        if control == Control::Input {
+            self.focused_control = None;
+
+            self.focus()
+        } else {
+            self.focused_control = Some(control);
+
+            iced::advanced::widget::operate(
+                iced::advanced::widget::operation::focusable::unfocus(),
+            )
+        }
+    }
+
+    pub fn first_draft_bar_control(
+        &self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> Option<Control> {
+        self.draft_bar_items(buffer, clients, config)
+            .into_iter()
+            .next()
+    }
+
+    fn is_shown(
+        &self,
+        control: &Control,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> bool {
+        self.control_rows(buffer, clients, config)
+            .iter()
+            .any(|row| row.contains(control))
+    }
+
+    pub fn navigate_from(
+        &self,
+        from: &Control,
+        direction: FocusDirection,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> Option<Control> {
+        let rows = self.control_rows(buffer, clients, config);
+
+        let Some((row, index)) =
+            rows.iter().enumerate().find_map(|(row, controls)| {
+                controls
+                    .iter()
+                    .position(|control| control == from)
+                    .map(|index| (row, index))
+            })
+        else {
+            return Some(Control::Input);
+        };
+
+        let same_end = |controls: &[Control]| {
+            if from.is_right() {
+                controls.iter().rev().find(|control| control.is_right())
+            } else {
+                controls.iter().find(|control| !control.is_right())
+            }
+            .cloned()
+        };
+
+        match (direction, row) {
+            (FocusDirection::Left, _) => {
+                Some(rows[row][index.saturating_sub(1)].clone())
+            }
+            (FocusDirection::Right, _) => {
+                Some(rows[row][(index + 1).min(rows[row].len() - 1)].clone())
+            }
+            (FocusDirection::Up, 0) => None,
+            // the input spans the row, so any control above it will do
+            (FocusDirection::Up, _) if *from == Control::Input => {
+                same_end(&rows[0]).or_else(|| rows[0].first().cloned())
+            }
+            (FocusDirection::Up, _) => same_end(&rows[0]),
+            (FocusDirection::Down, 0) => {
+                same_end(&rows[1]).or(Some(Control::Input))
+            }
+            (FocusDirection::Down, _) => Some(Control::Input),
+        }
+    }
+
+    fn remove_draft_bar_item(
+        &mut self,
+        item: &Control,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        storage: &mut storage::Manager,
+        config: &Config,
+    ) -> (Task<Message>, Option<Event>) {
+        let position = self
+            .draft_bar_items(buffer, clients, config)
+            .iter()
+            .position(|candidate| candidate == item);
+
+        match item {
+            Control::Mention(nick) => {
+                self.remove_mention(nick, buffer, storage);
+            }
+            Control::Reply => {
+                let _ = self.clear_draft_reply(buffer, storage, config);
+            }
+            Control::Input | Control::CancelUploads | Control::Upload => {}
+        }
+
+        self.reparse_if_changed(buffer, clients, config);
+
+        let remaining = self.draft_bar_items(buffer, clients, config);
+        self.focused_control = position
+            .and_then(|position| {
+                remaining.get(position).or_else(|| remaining.last())
+            })
+            .cloned();
+
+        if self.focused_control.is_some() {
+            (Task::none(), None)
+        } else {
+            (self.focus(), Some(Event::ExitFocus))
+        }
     }
 
     /// `mentions` along with the nickname being replied to

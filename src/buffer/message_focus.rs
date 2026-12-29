@@ -93,7 +93,27 @@ impl Manager {
     ) {
         match event {
             input_view::Event::NavigateFocus(direction, repeat) => {
+                if self.focused_message.is_none() {
+                    let from = input_view.focused_control();
+
+                    match input_view.navigate_from(
+                        &from, direction, upstream, clients, config,
+                    ) {
+                        None => {}
+                        Some(input_view::Control::Input)
+                            if from == input_view::Control::Input => {}
+                        Some(to) => {
+                            return (
+                                Task::none(),
+                                input_view.focus_control(to),
+                                None,
+                            );
+                        }
+                    }
+                }
+
                 let was_in_mode = self.focused_message.is_some();
+                let was_in_control = input_view.control_focused();
 
                 let (scroll_task, scroll_event) = scroll_view.update(
                     scroll_view::Message::NavigateFocus(direction, repeat),
@@ -113,6 +133,17 @@ impl Manager {
                 if let Some(scroll_view::Event::ExitFocus(context_menu_event)) =
                     scroll_event
                 {
+                    if direction == FocusDirection::Down
+                        && let Some(control) = input_view
+                            .first_draft_bar_control(upstream, clients, config)
+                    {
+                        return (
+                            scroll_task,
+                            input_view.focus_control(control),
+                            context_menu_event,
+                        );
+                    }
+
                     let (input_task, _) = input_view.update(
                         input_view::Message::ExitFocus,
                         false,
@@ -126,6 +157,10 @@ impl Manager {
                     );
 
                     return (scroll_task, input_task, context_menu_event);
+                }
+
+                if was_in_control && self.focused_message.is_some() {
+                    input_view.clear_control_focus();
                 }
 
                 let entered_mode =
@@ -822,6 +857,13 @@ pub fn focus_menu_overlay<'a>(
 pub(crate) fn focus_outline<'a, Message: 'a>(
     inner: Element<'a, Message>,
 ) -> Element<'a, Message> {
+    focus_outline_when(inner, true)
+}
+
+pub(crate) fn focus_outline_when<'a, Message: 'a>(
+    inner: Element<'a, Message>,
+    is_focused: bool,
+) -> Element<'a, Message> {
     use iced::advanced::{Layout, Renderer as _, mouse, renderer, widget};
 
     crate::widget::decorate(inner)
@@ -835,6 +877,14 @@ pub(crate) fn focus_outline<'a, Message: 'a>(
                   layout: Layout,
                   cursor: mouse::Cursor,
                   viewport: &iced::Rectangle| {
+                if !is_focused {
+                    inner.as_widget().draw(
+                        tree, renderer, theme, style, layout, cursor, viewport,
+                    );
+
+                    return;
+                }
+
                 let layout_bounds = layout.bounds();
                 let focus_outline_bounds = iced::Rectangle {
                     x: layout_bounds.x - 2.0,
