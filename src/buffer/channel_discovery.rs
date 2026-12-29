@@ -7,12 +7,12 @@ use iced::widget::{
     self, button, center, column, container, operation, pick_list, row, rule,
     scrollable, span, text, text_input,
 };
-use iced::{Color, ContentFit, Length, Task, alignment, padding};
+use iced::{Color, ContentFit, Length, Task, Widget, alignment, padding};
 
 use crate::appearance::theme;
 use crate::buffer::context_menu::{self, Context, UrlContext, UserContext};
 use crate::widget::{
-    Element, message_content, selectable_rich_text, selectable_text,
+    Element, Renderer, message_content, selectable_rich_text, selectable_text,
 };
 use crate::{Theme, font, icon};
 
@@ -117,7 +117,7 @@ impl ChannelDiscovery {
     }
 
     pub fn scroll_to_start(&self) -> Task<Message> {
-        operation::snap_to(
+        operation::scrollable::snap_to(
             self.scrollable_id.clone(),
             scrollable::RelativeOffset::START,
             operation::Animation::Instant,
@@ -125,7 +125,7 @@ impl ChannelDiscovery {
     }
 
     pub fn scroll_to_end(&self) -> Task<Message> {
-        operation::snap_to(
+        operation::scrollable::snap_to(
             self.scrollable_id.clone(),
             scrollable::RelativeOffset::END,
             operation::Animation::Instant,
@@ -139,7 +139,7 @@ pub fn view<'a>(
     config: &'a Config,
     theme: &'a Theme,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let manager = state
         .server
         .as_ref()
@@ -198,7 +198,7 @@ pub fn view<'a>(
                 if clients.get_server_is_connected(server)
                     && !clients.get_server_supports_list(server)
                 {
-                    container(center(unsafe_list_view(server, theme)))
+                    container(center(unsafe_list_view(server, theme)).boxed())
                 } else {
                     let reason = if !clients.get_server_is_connected(server) {
                         "Disconnected from server"
@@ -211,50 +211,59 @@ pub fn view<'a>(
                         }
                     };
 
-                    container(center(
-                        text(reason).style(theme::text::secondary).font_maybe(
-                            theme::font_style::secondary(theme).map(font::get),
-                        ),
-                    ))
+                    container(
+                        center(
+                            text(reason)
+                                .style(theme::text::secondary)
+                                .font_maybe(
+                                    theme::font_style::secondary(theme)
+                                        .map(font::get),
+                                ),
+                        )
+                        .boxed(),
+                    )
                 }
             } else {
-                container(channel_list_view(
-                    state.scrollable_id.clone(),
-                    items,
-                    server,
-                    clients,
-                    config,
-                    theme,
-                    channels_context,
-                ))
+                container(
+                    channel_list_view(
+                        state.scrollable_id.clone(),
+                        items,
+                        server,
+                        clients,
+                        config,
+                        theme,
+                        channels_context,
+                    )
+                    .boxed(),
+                )
             }
         }
-        _ => container(center(
-            column![
-                icon::channel_discovery()
-                    .width(Length::Shrink)
-                    .content_fit(ContentFit::Contain)
-                    .height(theme::TEXT_SIZE + 3.0)
-                    .style(theme::text::secondary),
-                text("Select a server")
-                    .style(theme::text::secondary)
-                    .font_maybe(
-                        theme::font_style::secondary(theme).map(font::get)
-                    ),
-            ]
-            .spacing(8)
-            .align_x(iced::Alignment::Center),
-        )),
+        _ => container(
+            center(
+                column![
+                    icon::channel_discovery()
+                        .width(Length::Shrink)
+                        .content_fit(ContentFit::Contain)
+                        .height(theme::TEXT_SIZE + 3.0)
+                        .style(theme::text::secondary),
+                    text("Select a server")
+                        .style(theme::text::secondary)
+                        .font_maybe(
+                            theme::font_style::secondary(theme).map(font::get)
+                        ),
+                ]
+                .spacing(8)
+                .align_x(iced::Alignment::Center),
+            )
+            .boxed(),
+        ),
     }
     .width(Length::Fill)
     .height(Length::Fill);
 
     let content = column![header, data].spacing(1).padding([2, 2]);
 
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    container(content).width(Length::Fill).height(Length::Fill)
 }
 
 fn channel_list_view<'a>(
@@ -336,7 +345,7 @@ fn channel_list_view<'a>(
                             theme,
                             false,
                         )
-                        .map(Message::ContextMenu)
+                        .map(Message::ContextMenu).boxed()
                 },
             );
             let user_count_text =
@@ -395,7 +404,7 @@ fn channel_list_view<'a>(
                                 theme,
                                 false,
                             )
-                            .map(Message::ContextMenu)
+                            .map(Message::ContextMenu).boxed()
                     },
                     None,
                     config,
@@ -412,7 +421,7 @@ fn channel_list_view<'a>(
             .width(Length::Fill)
             .align_y(alignment::Vertical::Center)
             .style(move |theme| theme::container::table(theme, idx))
-            .into()
+            .boxed()
         })
         .collect::<Vec<_>>();
 
@@ -428,7 +437,7 @@ fn channel_list_view<'a>(
             theme::scrollable::primary
         })
         .id(scrollable_id)
-        .into()
+        .boxed()
 }
 
 fn unsafe_list_view<'a>(
@@ -451,5 +460,5 @@ fn unsafe_list_view<'a>(
     ]
     .spacing(8)
     .align_x(iced::Alignment::Center)
-    .into()
+    .boxed()
 }

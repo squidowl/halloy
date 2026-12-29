@@ -3,7 +3,8 @@ use iced::advanced::Layout;
 use iced::advanced::renderer::{Quad, Renderer as _};
 use iced::widget::{Space, column, container, row};
 use iced::{
-    Color, Point, Rectangle, Size, Vector, advanced, border, mouse, touch,
+    Color, Point, Rectangle, Size, Vector, Widget, advanced, border, mouse,
+    touch,
 };
 use palette::{Hsva, RgbHue};
 
@@ -16,7 +17,7 @@ const SLIDER_HEIGHT: f32 = 15.0;
 pub fn color_picker<'a, Message: 'a>(
     color: Color,
     on_color: impl Fn(Color) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     column![
         row![
             bordered(preview(color)).width(FillPortion(2)),
@@ -46,15 +47,14 @@ pub fn color_picker<'a, Message: 'a>(
         )),
     ]
     .spacing(4)
-    .into()
 }
 
 fn bordered<'a, Message: 'a>(
-    element: impl Into<Element<'a, Message>>,
-) -> Container<'a, Message> {
+    element: impl Widget<Message, Theme, Renderer> + 'a,
+) -> Container<'a, impl Widget<Message, Theme, Renderer> + 'a> {
     container(element)
         .padding(1)
-        .style(|theme| container::Style {
+        .style(|theme: &Theme| container::Style {
             text_color: None,
             background: None,
             border: border::rounded(2)
@@ -65,30 +65,30 @@ fn bordered<'a, Message: 'a>(
         })
 }
 
-fn preview<'a, Message: 'a>(color: Color) -> Element<'a, Message> {
-    decorate(Space::new().width(Fill).height(Fill))
-        .draw(
-            move |_state: &(),
-                  _inner: &Element<'a, Message>,
-                  _tree: &iced::advanced::widget::Tree,
-                  renderer: &mut Renderer,
-                  _theme: &Theme,
-                  _style: &iced::advanced::renderer::Style,
-                  layout: Layout,
-                  _cursor: iced::advanced::mouse::Cursor,
-                  _viewport: &iced::Rectangle| {
-                renderer.fill_quad(
-                    Quad {
-                        bounds: layout.bounds(),
-                        border: iced::Border::default(),
-                        shadow: iced::Shadow::default(),
-                        snap: true,
-                    },
-                    color,
-                );
-            },
-        )
-        .into()
+fn preview<'a, Message: 'a>(
+    color: Color,
+) -> impl Widget<Message, Theme, Renderer> + 'a {
+    decorate(Space::new().width(Fill).height(Fill)).draw(
+        move |_state: &(),
+              _inner: &Element<'a, Message>,
+              _tree: &iced::advanced::widget::Tree,
+              renderer: &mut Renderer,
+              _theme: &Theme,
+              _style: &iced::advanced::renderer::Style,
+              layout: Layout,
+              _cursor: iced::advanced::mouse::Cursor,
+              _viewport: &iced::Rectangle| {
+            renderer.fill_quad(
+                Quad {
+                    bounds: layout.bounds(),
+                    border: iced::Border::default(),
+                    shadow: iced::Shadow::default(),
+                    snap: true,
+                },
+                color,
+            );
+        },
+    )
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -284,7 +284,7 @@ fn grid<'a, Message: 'a>(
     color: Color,
     on_color: impl Fn(Color) -> Message + Clone + 'a,
     handle_radius: f32,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let x = Value::new(x, Direction::Horizontal);
     let y = Value::new(y, Direction::Vertical);
 
@@ -304,7 +304,7 @@ fn slider<'a, Message: 'a>(
     on_color: impl Fn(Color) -> Message + Clone + 'a,
     height: f32,
     handle_radius: f32,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     picker(
         Picker::Slider(Value::new(component, Direction::Horizontal)),
         color,
@@ -322,7 +322,7 @@ fn picker<'a, Message: 'a>(
     width: impl Into<Length>,
     height: impl Into<Length>,
     handle_radius: f32,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let color = data::appearance::theme::to_hsva(color);
 
     decorate(Space::new().width(width).height(height))
@@ -527,5 +527,4 @@ fn picker<'a, Message: 'a>(
                 });
             },
         )
-        .into()
 }

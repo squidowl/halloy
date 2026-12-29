@@ -11,7 +11,8 @@ use data::{
 };
 use iced::widget::{Space, button, center, column, container, row, rule, span};
 use iced::{
-    Background, Border, Color, ContentFit, Length, Padding, alignment, mouse,
+    Background, Border, Color, ContentFit, Length, Padding, Widget, alignment,
+    mouse,
 };
 use jiff::Timestamp;
 use url::Url;
@@ -453,9 +454,9 @@ impl Entry {
         config: &'a Config,
         theme: &'a Theme,
         selected: bool,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         context.map_or_else(
-            || row![].into(),
+            || Space::new().boxed(),
             |context| match (self, context) {
                 (
                     Entry::UserInfo,
@@ -491,13 +492,13 @@ impl Entry {
                 ),
                 (Entry::HorizontalRule, _) => match length {
                     Length::Fill => {
-                        container(rule::horizontal(1)).padding([0, 6]).into()
+                        container(rule::horizontal(1)).padding([0, 6]).boxed()
                     }
-                    _ => Space::new().width(length).height(1).into(),
+                    _ => Space::new().width(length).height(1).boxed(),
                 },
                 (_, context) => {
                     self.as_label_and_message(&context, config).map_or_else(
-                        || row![].into(),
+                        || Space::new().boxed(),
                         |(label, message)| {
                             menu_button(
                                 label, message, selected, length, theme, config,
@@ -1039,20 +1040,17 @@ pub fn update(message: Message) -> Option<Event> {
     }
 }
 
-pub fn message<'a, M>(
-    content: impl Into<Element<'a, M>>,
+pub fn message<'a, M: From<Message> + 'static>(
+    content: impl Widget<M, Theme, Renderer> + 'a,
     message: &'a message::MessageDisplay,
     can_send_replies: bool,
     can_send_reactions: bool,
     can_redact: bool,
     config: &'a Config,
     theme: &'a Theme,
-) -> Element<'a, M>
-where
-    M: From<Message> + 'a,
-{
+) -> Element<'a, M> {
     if matches!(message.inner.source, message::Source::Internal(_)) {
-        return content.into();
+        return content.boxed();
     }
 
     let entries = Entry::message_list(
@@ -1084,22 +1082,20 @@ where
                     false,
                 )
                 .map(M::from)
+                .boxed()
         },
     )
-    .into()
+    .boxed()
 }
 
-pub fn preview<'a, M>(
-    content: impl Into<Element<'a, M>>,
+pub fn preview<'a, M: From<Message> + 'static>(
+    content: impl Widget<M, Theme, Renderer> + 'a,
     url: &'a str,
     message: &'a message::MessageDisplay,
     append_entries: Vec<Entry>,
     config: &'a Config,
     theme: &'a Theme,
-) -> Element<'a, M>
-where
-    M: From<Message> + 'a,
-{
+) -> Element<'a, M> {
     let mut entries = Entry::url_list(Some(false));
 
     if !append_entries.is_empty() {
@@ -1128,13 +1124,14 @@ where
                     false,
                 )
                 .map(M::from)
+                .boxed()
         },
     )
-    .into()
+    .boxed()
 }
 
 pub fn user<'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     server: &'a Server,
     prefix: &'a [isupport::PrefixMap],
     channel: Option<&'a target::Channel>,
@@ -1176,7 +1173,7 @@ pub fn user<'a>(
 }
 
 pub fn rerouted_message_user<'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     server: &'a Server,
     prefix: &'a [isupport::PrefixMap],
     registry: &'a dyn metadata::Registry,
@@ -1204,7 +1201,7 @@ pub fn rerouted_message_user<'a>(
 }
 
 fn user_with_entries<'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     server: &'a Server,
     prefix: &'a [isupport::PrefixMap],
     channel: Option<&'a target::Channel>,
@@ -1233,9 +1230,9 @@ fn user_with_entries<'a>(
     };
 
     let base = if let Some(message) = message {
-        widget::button::transparent_button(content, message)
+        widget::button::transparent_button(content, message).boxed()
     } else {
-        content.into()
+        content.boxed()
     };
     let avatar_size = config.metadata.avatar_size();
     let avatar = user_avatar(user, registry, previews, avatar_size);
@@ -1257,35 +1254,37 @@ fn user_with_entries<'a>(
         base,
         entries,
         move |entry, length| {
-            entry.view(
-                Some(Context::User(UserContext {
-                    server,
-                    prefix,
-                    channel,
-                    registry,
-                    avatar: avatar.clone(),
-                    user,
-                    current_user,
-                    relayed_by,
-                    message: None,
-                })),
-                length,
-                config,
-                theme,
-                false,
-            )
+            entry
+                .view(
+                    Some(Context::User(UserContext {
+                        server,
+                        prefix,
+                        channel,
+                        registry,
+                        avatar: avatar.clone(),
+                        user,
+                        current_user,
+                        relayed_by,
+                        message: None,
+                    })),
+                    length,
+                    config,
+                    theme,
+                    false,
+                )
+                .boxed()
         },
     );
 
     if let Some(on_open) = on_open {
-        menu.on_open(on_open).into()
+        menu.on_open(on_open).boxed()
     } else {
-        menu.into()
+        menu.boxed()
     }
 }
 
 pub fn timestamp<'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     timestamp: &'a Timestamp,
     config: &'a Config,
     theme: &'a Theme,
@@ -1300,20 +1299,22 @@ pub fn timestamp<'a>(
         content,
         entries,
         move |entry, length| {
-            entry.view(
-                Some(Context::Timestamp(timestamp)),
-                length,
-                config,
-                theme,
-                false,
-            )
+            entry
+                .view(
+                    Some(Context::Timestamp(timestamp)),
+                    length,
+                    config,
+                    theme,
+                    false,
+                )
+                .boxed()
         },
     )
-    .into()
+    .boxed()
 }
 
 pub fn not_sent_message<'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     time: &'a message::Time,
     history_id: &'a history::Id,
     can_resend: bool,
@@ -1330,16 +1331,18 @@ pub fn not_sent_message<'a>(
         content,
         entries,
         move |entry, length| {
-            entry.view(
-                Some(Context::NotSentMessage(time, history_id)),
-                length,
-                config,
-                theme,
-                false,
-            )
+            entry
+                .view(
+                    Some(Context::NotSentMessage(time, history_id)),
+                    length,
+                    config,
+                    theme,
+                    false,
+                )
+                .boxed()
         },
     )
-    .into()
+    .boxed()
 }
 
 pub(crate) fn menu_button<'a, M: Clone + 'a>(
@@ -1365,7 +1368,7 @@ pub(crate) fn menu_button<'a, M: Clone + 'a>(
     .width(length)
     .on_press_maybe(message)
     .style(move |theme, status| theme::button::primary(theme, status, selected))
-    .into()
+    .boxed()
 }
 
 fn right_justified_padding(config: &Config) -> Padding {
@@ -1423,7 +1426,7 @@ fn user_info<'a>(
         container(row![nickname, state].width(length).spacing(4))
             .padding(right_justified_padding(config))
     ]
-    .into()
+    .boxed()
 }
 
 pub fn has_user_metadata(
@@ -1460,7 +1463,7 @@ fn user_metadata<'a>(
                 container(image::from_data(data, true, ContentFit::Cover))
                     .width(f32::from(avatar_size))
                     .height(f32::from(avatar_size))
-                    .into()
+                    .boxed()
             }
             UserAvatar::Pending => avatar_placeholder(avatar_size),
         };
@@ -1468,7 +1471,7 @@ fn user_metadata<'a>(
         container(content)
             .width(Length::Fixed(f32::from(avatar_size)))
             .height(Length::Fixed(f32::from(avatar_size)))
-            .into()
+            .boxed()
     });
     let rows = config
         .metadata
@@ -1509,7 +1512,7 @@ fn user_metadata<'a>(
                         theme::font_style::secondary(theme).map(font::get),
                     )
                     .width(length)
-                    .into()
+                    .boxed()
                 }),
                 metadata::Key::Color => {
                     Color::from_str(value).ok().map(|color| {
@@ -1525,7 +1528,7 @@ fn user_metadata<'a>(
                         .spacing(5)
                         .align_y(alignment::Vertical::Center)
                         .width(length)
-                        .into()
+                        .boxed()
                     })
                 }
                 _ => None,
@@ -1537,7 +1540,7 @@ fn user_metadata<'a>(
                         theme::font_style::secondary(theme).map(font::get),
                     )
                     .width(length)
-                    .into()
+                    .boxed()
             })
         });
 
@@ -1548,7 +1551,7 @@ fn user_metadata<'a>(
         column![rows]
     };
 
-    content.padding(right_justified_padding(config)).into()
+    content.padding(right_justified_padding(config)).boxed()
 }
 
 pub fn user_avatar<'a>(
@@ -1573,7 +1576,7 @@ fn avatar_placeholder<'a>(size: u16) -> Element<'a, Message> {
     center(icon::people().size(16).style(theme::text::secondary))
         .width(Length::Fixed(f32::from(size)))
         .height(Length::Fixed(f32::from(size)))
-        .style(|theme| {
+        .style(|theme: &Theme| {
             let general = theme.styles().general;
             let text = theme.styles().text;
 
@@ -1587,7 +1590,7 @@ fn avatar_placeholder<'a>(size: u16) -> Element<'a, Message> {
                 ..Default::default()
             }
         })
-        .into()
+        .boxed()
 }
 
 fn preview_history(message: &message::Message) -> Option<history::Kind> {

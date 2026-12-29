@@ -4,7 +4,7 @@ use data::user::Nick;
 use data::{Config, Server, User, isupport, message, metadata, target};
 use iced::widget::text::Span;
 use iced::widget::{button, span};
-use iced::{Color, Length, border, keyboard, mouse};
+use iced::{Color, Length, Widget, border, keyboard, mouse};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::selectable_rich_text::Click;
@@ -186,9 +186,9 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                     .style(theme::button::bare)
                     .padding(0)
                     .on_press(on_link(default_link))
-                    .into()
+                    .boxed()
             } else {
-                selectable_text.into()
+                selectable_text.boxed()
             }
         }
         data::message::Content::Fragments(fragments) => {
@@ -513,7 +513,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                 text = text.context_menu(link_entries, view);
             }
 
-            text.into()
+            text.boxed()
         }
         data::message::Content::Log(record) => {
             let spans: Vec<Span<'a, message::Link>> = vec![
@@ -523,7 +523,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
 
             selectable_rich_text::<M, message::Link, T, Theme, Renderer>(spans)
                 .style(style)
-                .into()
+                .boxed()
         }
     }
 }

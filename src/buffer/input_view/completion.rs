@@ -16,15 +16,15 @@ use data::target::{self, Target};
 use data::user::{ChannelUsers, Nick};
 use data::{Config, command, user};
 use hashbrown::HashMap;
-use iced::Length;
 use iced::widget::{button, column, container, row, text_editor, tooltip};
+use iced::{Length, Widget};
 use irc::proto;
 use itertools::{Either, Itertools};
 use jiff::Timestamp;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::{self, Theme};
-use crate::widget::{Element, double_pass, text};
+use crate::widget::{Renderer, double_pass, text};
 use crate::{emoji, font};
 
 const MAX_SHOWN_COMMAND_ENTRIES: usize = 5;
@@ -245,7 +245,7 @@ impl Completion {
         config: &Config,
         theme: &'a Theme,
         on_select_command: impl Fn(usize) -> Message + Copy + 'a,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<impl Widget<Message, Theme, Renderer> + 'a> {
         let command_view = self.commands.view(
             input,
             cursor_position,
@@ -267,7 +267,7 @@ impl Completion {
             Some(
                 column![emojis_view, paths_view, words_view, command_view]
                     .spacing(4)
-                    .into(),
+                    .boxed(),
             )
         } else {
             None
@@ -853,7 +853,7 @@ impl Commands {
         config: &Config,
         theme: &'a Theme,
         on_select_command: impl Fn(usize) -> Message + Copy + 'a,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<impl Widget<Message, Theme, Renderer> + 'a> {
         match self {
             Self::Idle => None,
             Self::Selecting {
@@ -883,17 +883,14 @@ impl Commands {
                         let selected = Some(*index) == *highlighted;
                         let content = text(format!("/{title}"));
 
-                        Element::from(
-                            button(content)
-                                .width(width)
-                                .padding(6)
-                                .style(move |theme, status| {
-                                    theme::button::picker(
-                                        theme, status, selected,
-                                    )
-                                })
-                                .on_press(on_select_command(*index)),
-                        )
+                        button(content)
+                            .width(width)
+                            .padding(6)
+                            .style(move |theme, status| {
+                                theme::button::picker(theme, status, selected)
+                            })
+                            .on_press(on_select_command(*index))
+                            .boxed()
                     }))
                 };
 
@@ -924,10 +921,10 @@ impl Commands {
                             .padding(4)
                             .style(theme::container::tooltip)
                             .width(Length::Shrink)
-                            .into();
+                            .boxed();
 
                     if let Some(description) = description {
-                        column![picker, description].spacing(4).into()
+                        column![picker, description].spacing(4).boxed()
                     } else {
                         picker
                     }
@@ -938,15 +935,19 @@ impl Commands {
                 subcommand,
             } => {
                 if config.buffer.commands.show_description {
-                    Some(command.view(
-                        input,
-                        cursor_position,
-                        cursor_is_selection,
-                        subcommand.as_ref(),
-                        server,
-                        config,
-                        theme,
-                    ))
+                    Some(
+                        command
+                            .view(
+                                input,
+                                cursor_position,
+                                cursor_is_selection,
+                                subcommand.as_ref(),
+                                server,
+                                config,
+                                theme,
+                            )
+                            .boxed(),
+                    )
                 } else {
                     None
                 }
@@ -1932,7 +1933,7 @@ impl Command {
         server: &Server,
         config: &Config,
         theme: &'a Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let num_skipped =
             self.args.iter().filter(|arg| arg.kind.skipped()).count()
                 + subcommand.map_or(0, |subcommand| {
@@ -1966,7 +1967,7 @@ impl Command {
             )
         };
 
-        let title = Some(Element::from(text(self.title.to_string())));
+        let title = Some(text(self.title.to_string()).boxed());
 
         let is_active_arg = move |index: usize| -> bool {
             active_arg.is_some_and(|active_arg| active_arg == index)
@@ -2003,7 +2004,7 @@ impl Command {
                     )
                     .size(8);
 
-                Element::from(row![
+                row![
                     text(" "),
                     tooltip(
                         row![content, tooltip_indicator]
@@ -2027,12 +2028,13 @@ impl Command {
                         )
                         .style(theme::container::tooltip)
                         .padding(8),
-                        tooltip::Position::Top,
                     )
+                    .position(tooltip::Position::Top)
                     .delay(iced::time::Duration::ZERO)
-                ])
+                ]
+                .boxed()
             } else {
-                Element::from(row![text(" "), content])
+                row![text(" "), content].boxed()
             }
         };
 
@@ -2043,21 +2045,24 @@ impl Command {
                     .take(self.args.len() - 1)
                     .enumerate()
                     .map(|(index, arg)| arg_text(index, arg))
-                    .chain(std::iter::once(Element::from(row![
-                        text(
-                            subcommand
-                                .title
-                                .strip_prefix(&*self.title)
-                                .unwrap_or_default(),
-                        )
-                        .style(move |theme| {
-                            if is_active_arg(0) {
-                                theme::text::tertiary(theme)
-                            } else {
-                                theme::text::none(theme)
-                            }
-                        })
-                    ])))
+                    .chain(std::iter::once(
+                        row![
+                            text(
+                                subcommand
+                                    .title
+                                    .strip_prefix(&*self.title)
+                                    .unwrap_or_default(),
+                            )
+                            .style(move |theme| {
+                                if is_active_arg(0) {
+                                    theme::text::tertiary(theme)
+                                } else {
+                                    theme::text::none(theme)
+                                }
+                            })
+                        ]
+                        .boxed(),
+                    ))
                     .chain(subcommand.args.iter().enumerate().map(
                         |(index, arg)| arg_text(self.args.len() + index, arg),
                     )),
@@ -2070,9 +2075,9 @@ impl Command {
                 .map(|(index, arg)| arg_text(index, arg));
 
             Either::Right(if self.subcommands.is_some() {
-                Either::Left(args.chain(iter::once(Element::from(row![
-                    text(" ...").style(theme::text::none)
-                ]))))
+                Either::Left(args.chain(iter::once(
+                    row![text(" ...").style(theme::text::none)].boxed(),
+                )))
             } else {
                 Either::Right(args)
             })
@@ -2094,7 +2099,6 @@ impl Command {
         .style(theme::container::tooltip)
         .padding(8)
         .center_y(Length::Shrink)
-        .into()
     }
 }
 
@@ -2524,7 +2528,7 @@ impl Words {
     fn view<'a, Message: Clone + 'a>(
         &'a self,
         on_select_command: impl Fn(usize) -> Message + Copy + 'a,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<impl Widget<Message, Theme, Renderer> + 'a> {
         match self {
             Self::Idle | Self::Selected { .. } => None,
             Self::Selecting {
@@ -2554,17 +2558,14 @@ impl Words {
                     column(entries.iter().map(|(index, word)| {
                         let selected = Some(*index) == *highlighted;
 
-                        Element::from(
-                            button(text(word.as_str()))
-                                .width(width)
-                                .padding(6)
-                                .style(move |theme, status| {
-                                    theme::button::picker(
-                                        theme, status, selected,
-                                    )
-                                })
-                                .on_press(on_select_command(*index)),
-                        )
+                        button(text(word.as_str()))
+                            .width(width)
+                            .padding(6)
+                            .style(move |theme, status| {
+                                theme::button::picker(theme, status, selected)
+                            })
+                            .on_press(on_select_command(*index))
+                            .boxed()
                     }))
                 };
 
@@ -2576,7 +2577,7 @@ impl Words {
                     .padding(4)
                     .style(theme::container::tooltip)
                     .width(Length::Shrink)
-                    .into()
+                    .boxed()
                 })
             }
             Self::Selecting { .. } => None,
@@ -3782,7 +3783,7 @@ impl Emojis {
         &self,
         config: &Config,
         on_select_command: impl Fn(usize) -> Message + Copy + 'a,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<impl Widget<Message, Theme, Renderer> + 'a> {
         match self {
             Self::Idle | Self::Selected { .. } => None,
             Self::Selecting {
@@ -3820,17 +3821,14 @@ impl Emojis {
                             shortcode
                         ));
 
-                        Element::from(
-                            button(content)
-                                .width(width)
-                                .padding(6)
-                                .style(move |theme, status| {
-                                    theme::button::picker(
-                                        theme, status, selected,
-                                    )
-                                })
-                                .on_press(on_select_command(*index)),
-                        )
+                        button(content)
+                            .width(width)
+                            .padding(6)
+                            .style(move |theme, status| {
+                                theme::button::picker(theme, status, selected)
+                            })
+                            .on_press(on_select_command(*index))
+                            .boxed()
                     }))
                 };
 
@@ -3842,7 +3840,7 @@ impl Emojis {
                         .padding(4)
                         .style(theme::container::tooltip)
                         .width(Length::Shrink)
-                        .into()
+                        .boxed()
                 })
             }
         }
@@ -3986,7 +3984,7 @@ impl Paths {
     fn view<'a, Message: Clone + 'a>(
         &'a self,
         on_select: impl Fn(usize) -> Message + Copy + 'a,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<impl Widget<Message, Theme, Renderer> + 'a> {
         match self {
             Self::Idle => None,
             Self::Selecting {
@@ -4010,19 +4008,18 @@ impl Paths {
                 let content = |width| {
                     column(entries.iter().map(|(index, path)| {
                         let highlighted = Some(*index) == *highlighted;
-                        Element::from(
-                            button(text(path.as_str()))
-                                .width(width)
-                                .padding(6)
-                                .style(move |theme, status| {
-                                    theme::button::picker(
-                                        theme,
-                                        status,
-                                        highlighted,
-                                    )
-                                })
-                                .on_press(on_select(*index)),
-                        )
+                        button(text(path.as_str()))
+                            .width(width)
+                            .padding(6)
+                            .style(move |theme, status| {
+                                theme::button::picker(
+                                    theme,
+                                    status,
+                                    highlighted,
+                                )
+                            })
+                            .on_press(on_select(*index))
+                            .boxed()
                     }))
                 };
 
@@ -4034,7 +4031,7 @@ impl Paths {
                     .padding(4)
                     .style(theme::container::tooltip)
                     .width(Length::Shrink)
-                    .into(),
+                    .boxed(),
                 )
             }
         }

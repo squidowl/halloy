@@ -1,10 +1,10 @@
 use iced::advanced::svg::Svg;
 use iced::advanced::widget::Tree;
-use iced::advanced::{Layout, Shell, Widget, layout, renderer, svg};
+use iced::advanced::{Layout, Shell, layout, renderer, svg, widget};
 use iced::widget::text::{Catalog, Style, StyleFn};
 use iced::{
-    ContentFit, Element, Event, Length, Point, Radians, Rectangle, Rotation,
-    Size, Vector, mouse,
+    ContentFit, Event, Length, Point, Radians, Rectangle, Rotation, Size,
+    Vector, mouse,
 };
 
 pub fn text_color_svg<'a, Theme>(
@@ -81,7 +81,7 @@ where
     }
 }
 
-impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+impl<Message, Theme, Renderer> widget::Widget<Message, Theme, Renderer>
     for TextColorSvg<'_, Theme>
 where
     Renderer: svg::Renderer,
@@ -192,15 +192,4 @@ where
     }
 }
 
-impl<'a, Message, Theme, Renderer> From<TextColorSvg<'a, Theme>>
-    for Element<'a, Message, Theme, Renderer>
-where
-    Renderer: svg::Renderer + 'a,
-    Theme: Catalog + 'a,
-{
-    fn from(
-        icon: TextColorSvg<'a, Theme>,
-    ) -> Element<'a, Message, Theme, Renderer> {
-        Element::new(icon)
-    }
-}
+impl<Theme: Catalog> widget::Meta for TextColorSvg<'_, Theme> {}

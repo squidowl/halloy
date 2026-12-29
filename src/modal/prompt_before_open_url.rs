@@ -1,16 +1,16 @@
 use data::config;
 use iced::widget::{button, column, container, space, text};
-use iced::{Length, alignment};
+use iced::{Length, Widget, alignment};
 
 use super::Message;
-use crate::widget::{self, Element};
+use crate::widget::{self, Renderer};
 use crate::{Theme, font, theme};
 
 pub fn view<'a>(
     payload: &'a str,
     font_config: &config::Font,
     theme: &'a Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let content = column![
         column![
             text("This hyperlink will take you to"),
@@ -55,5 +55,4 @@ pub fn view<'a>(
 
     widget::modal::container(content, font_config)
         .style(theme::container::tooltip)
-        .into()
 }

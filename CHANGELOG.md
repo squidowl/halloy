@@ -29,6 +29,7 @@ Fixed:
 - Home/end keys scroll to the start/end of the channel discovery and search buffers
 - Chat history requests refused by the server no longer stay pending
 - When `mark_as_read.on_message` is `"focused-buffer"` or `"open-buffers"` messages will only be marked as read when Halloy is focused/active
+- When reloading the configuration file, a changed `nickname` will trigger a nickname change in the corresponding active connection
 
 Changed:
 
@@ -45,6 +46,8 @@ Changed:
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
 - `mark_as_read.on_message` values renamed for clarity: `"focused"` → `"focused-buffer"` and `"open"` → `"open-buffers"`
 - `buffer.reply.insert_nick` now defaults to `false`, since replies mention their author through `+draft/mentions`
+- `standard_reply_fail`, `standard_reply_warn`, and `standard_reply_note` theme keys have been renamed to `fail`, `warn`, and `note` respectively
+- Known error numeric messages have the `fail` theme applied to them
 
 Thanks:
 

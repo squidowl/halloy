@@ -1,8 +1,9 @@
 use data::config;
+use iced::Widget;
 use iced::widget::{button, column, row, span, text};
 
 use super::Message;
-use crate::widget::{self, Element, selectable_rich_text};
+use crate::widget::{self, Renderer, selectable_rich_text};
 use crate::{Theme, theme};
 
 pub fn view<'a>(
@@ -10,7 +11,7 @@ pub fn view<'a>(
     has_credentials: bool,
     font: &config::Font,
     theme: &'a Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let url_color = theme.styles().buffer.url.color;
     let error_color = theme.styles().text.error.color;
 
@@ -54,7 +55,5 @@ pub fn view<'a>(
     .align_x(iced::Alignment::Center)
     .spacing(12);
 
-    widget::modal::container(content, font)
-        .style(theme::container::tooltip)
-        .into()
+    widget::modal::container(content, font).style(theme::container::tooltip)
 }

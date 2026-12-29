@@ -11,7 +11,7 @@ use data::user::Nick;
 use data::{Config, Image, client, file_transfer, input, message, preview};
 use iced::advanced::widget;
 use iced::advanced::widget::operation::focusable;
-use iced::{Size, Task};
+use iced::{Size, Task, Widget};
 
 pub use self::channel::Channel;
 pub use self::channel_discovery::ChannelDiscovery;
@@ -26,7 +26,7 @@ pub use self::search::Search;
 pub use self::server::Server;
 use crate::Theme;
 use crate::screen::dashboard::sidebar;
-use crate::widget::Element;
+use crate::widget::Renderer;
 
 pub mod channel;
 pub mod channel_discovery;
@@ -782,9 +782,9 @@ impl Buffer {
         is_focused_pane: bool,
         is_focused_window: bool,
         channels_context: &'a dyn context_menu::ChannelsContext,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         match self {
-            Buffer::Empty => empty::view(config, sidebar),
+            Buffer::Empty => empty::view(config, sidebar).boxed(),
             Buffer::Channel(state) => channel::view(
                 state,
                 typing_animation,
@@ -799,7 +799,8 @@ impl Buffer {
                 is_focused_window,
                 channels_context,
             )
-            .map(Message::Channel),
+            .map(Message::Channel)
+            .boxed(),
             Buffer::Server(state) => server::view(
                 state,
                 clients,
@@ -810,7 +811,8 @@ impl Buffer {
                 is_focused_pane,
                 channels_context,
             )
-            .map(Message::Server),
+            .map(Message::Server)
+            .boxed(),
             Buffer::Query(state) => query::view(
                 state,
                 typing_animation,
@@ -824,14 +826,17 @@ impl Buffer {
                 is_focused_window,
                 channels_context,
             )
-            .map(Message::Query),
+            .map(Message::Query)
+            .boxed(),
             Buffer::FileTransfers(state) => {
                 file_transfers::view(state, file_transfers, config, theme)
                     .map(Message::FileTransfers)
+                    .boxed()
             }
             Buffer::Logs(state) => {
                 logs::view(state, models, config, theme, channels_context)
                     .map(Message::Logs)
+                    .boxed()
             }
             Buffer::Highlights(state) | Buffer::ChannelMonitor(state) => {
                 let kind = state.kind;
@@ -846,6 +851,7 @@ impl Buffer {
                     channels_context,
                 )
                 .map(move |message| map_message_feed_message(kind, message))
+                .boxed()
             }
             Buffer::ChannelDiscovery(state) => channel_discovery::view(
                 state,
@@ -854,10 +860,12 @@ impl Buffer {
                 theme,
                 channels_context,
             )
-            .map(Message::ChannelList),
+            .map(Message::ChannelList)
+            .boxed(),
             Buffer::ConfigEditor(state) => {
                 config_editor::view(state, config, theme)
                     .map(Message::ConfigEditor)
+                    .boxed()
             }
             Buffer::Search(state) => search::view(
                 state,
@@ -868,7 +876,8 @@ impl Buffer {
                 theme,
                 channels_context,
             )
-            .map(Message::Search),
+            .map(Message::Search)
+            .boxed(),
         }
     }
 

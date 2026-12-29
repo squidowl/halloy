@@ -2,12 +2,12 @@ use std::cell::LazyCell;
 
 use iced::advanced::widget::{Operation, operation, tree};
 use iced::advanced::{
-    self, Layout, Shell, Widget, layout, overlay, renderer, widget,
+    self, Layout, Shell, Widget as _, layout, overlay, renderer, widget,
 };
 pub use iced::widget::container::{Style, StyleFn};
 use iced::widget::{column, container};
 use iced::{
-    Element, Event, Length, Point, Rectangle, Size, Task, Vector, mouse,
+    Element, Event, Length, Point, Rectangle, Size, Task, Vector, Widget, mouse,
 };
 
 use super::double_pass;
@@ -38,7 +38,7 @@ pub fn context_menu<'a, T, Message, Theme, Renderer>(
     anchor: Anchor,
     toggle_behavior: ToggleBehavior,
     mouse_interaction_on_hover: Option<mouse::Interaction>,
-    base: impl Into<Element<'a, Message, Theme, Renderer>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
     entries: Vec<T>,
     entry: impl Fn(T, Length) -> Element<'a, Message, Theme, Renderer> + 'a,
 ) -> ContextMenu<'a, Message, Theme, Renderer>
@@ -66,7 +66,7 @@ pub fn lazy_context_menu<'a, T, Message, Theme, Renderer>(
     anchor: Anchor,
     toggle_behavior: ToggleBehavior,
     mouse_interaction_on_hover: Option<mouse::Interaction>,
-    base: impl Into<Element<'a, Message, Theme, Renderer>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
     entries: impl FnOnce() -> Vec<T> + 'a,
     entry: impl Fn(T, Length) -> Element<'a, Message, Theme, Renderer> + 'a,
 ) -> ContextMenu<'a, Message, Theme, Renderer>
@@ -79,7 +79,7 @@ where
     Renderer: advanced::Renderer + 'a,
 {
     ContextMenu {
-        base: base.into(),
+        base: base.boxed(),
         menu: LazyCell::new(Box::new(move || {
             let entries = entries();
 
@@ -161,7 +161,7 @@ impl<'a, Message, Theme, Renderer> ContextMenu<'a, Message, Theme, Renderer> {
     }
 }
 
-impl<'a, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+impl<'a, Message, Theme, Renderer> widget::Widget<Message, Theme, Renderer>
     for ContextMenu<'a, Message, Theme, Renderer>
 where
     Message: 'a,
@@ -171,7 +171,7 @@ where
     Renderer: advanced::Renderer + 'a,
 {
     fn size(&self) -> Size<Length> {
-        self.base.as_widget().size()
+        self.base.size()
     }
 
     fn layout(
@@ -180,11 +180,7 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) {
-        self.base.as_widget_mut().layout(
-            &mut tree.children[0],
-            renderer,
-            limits,
-        );
+        self.base.layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
     }
 
@@ -198,7 +194,7 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget().draw(
+        self.base.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -240,7 +236,7 @@ where
 
         operation.custom(None, layout.bounds(), state);
 
-        self.base.as_widget_mut().operate(
+        self.base.operate(
             &mut tree.children[0],
             layout,
             viewport,
@@ -259,7 +255,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget_mut().update(
+        self.base.update(
             &mut tree.children[0],
             event,
             layout,
@@ -365,7 +361,7 @@ where
                     if tree.children.len() == 1 {
                         tree.children.push(widget::Tree::new(&*self.menu));
                     }
-                    self.menu.as_widget_mut().diff(&mut tree.children[1]);
+                    self.menu.diff(&mut tree.children[1]);
                 } else {
                     shell.request_redraw();
                 }
@@ -394,7 +390,7 @@ where
     ) -> mouse::Interaction {
         if cursor.is_over(layout.bounds()) {
             self.mouse_interaction_on_hover.unwrap_or_else(|| {
-                self.base.as_widget().mouse_interaction(
+                self.base.mouse_interaction(
                     &tree.children[0],
                     layout,
                     cursor,
@@ -419,7 +415,7 @@ where
         let state = tree.state.downcast_mut::<State>();
 
         let Some(position) = state.status.position() else {
-            return self.base.as_widget_mut().overlay(
+            return self.base.overlay(
                 &mut tree.children[0],
                 layout,
                 renderer,
@@ -431,7 +427,7 @@ where
 
         let (first, second) = tree.children.split_at_mut(1);
 
-        let base = self.base.as_widget_mut().overlay(
+        let base = self.base.overlay(
             &mut first[0],
             layout,
             renderer,
@@ -447,9 +443,7 @@ where
                 .width(Length::Fill)
                 .height(Length::Fill);
 
-            self.menu
-                .as_widget_mut()
-                .layout(&mut second[0], renderer, &limits);
+            self.menu.layout(&mut second[0], renderer, &limits);
 
             *needs_relayout = false;
         }
@@ -520,6 +514,7 @@ where
         build_menu(Length::Shrink, entry),
         build_menu(Length::Fill, entry),
     )
+    .boxed()
 }
 
 pub fn close<Message: 'static + Send>(f: fn(bool) -> Message) -> Task<Message> {
@@ -566,21 +561,6 @@ pub fn close<Message: 'static + Send>(f: fn(bool) -> Message) -> Task<Message> {
     })
 }
 
-impl<'a, Message, Theme, Renderer>
-    From<ContextMenu<'a, Message, Theme, Renderer>>
-    for Element<'a, Message, Theme, Renderer>
-where
-    Message: 'a,
-    Theme: 'a + container::Catalog + Catalog,
-    <Theme as container::Catalog>::Class<'a>:
-        From<container::StyleFn<'a, Theme>>,
-    Renderer: advanced::Renderer + 'a,
-{
-    fn from(context_menu: ContextMenu<'a, Message, Theme, Renderer>) -> Self {
-        Element::new(context_menu)
-    }
-}
-
 struct Overlay<'a, 'b, Message, Theme, Renderer> {
     menu: &'b mut Element<'a, Message, Theme, Renderer>,
     tree: &'b mut widget::Tree,
@@ -602,7 +582,7 @@ where
         cursor: mouse::Cursor,
     ) {
         renderer.with_layer(self.layout.bounds(), |renderer| {
-            self.menu.as_widget().draw(
+            self.menu.draw(
                 self.tree,
                 renderer,
                 theme,
@@ -619,7 +599,7 @@ where
         renderer: &Renderer,
         operation: &mut dyn widget::Operation<()>,
     ) {
-        self.menu.as_widget_mut().operate(
+        self.menu.operate(
             self.tree,
             self.layout,
             &self.layout.bounds(),
@@ -655,7 +635,7 @@ where
         let should_capture = matches!(event, Event::Mouse(_) | Event::Touch(_))
             && cursor.is_over(self.layout.bounds());
 
-        self.menu.as_widget_mut().update(
+        self.menu.update(
             self.tree,
             event,
             self.layout,
@@ -675,7 +655,7 @@ where
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> iced::advanced::mouse::Interaction {
-        let interaction = self.menu.as_widget().mouse_interaction(
+        let interaction = self.menu.mouse_interaction(
             self.tree,
             self.layout,
             cursor,
@@ -703,4 +683,9 @@ pub trait Catalog {
 
     /// The [`Style`] of a class with the given status.
     fn style(&self, class: &Self::Class<'_>) -> container::Style;
+}
+
+impl<Message, Theme, Renderer> widget::Meta
+    for ContextMenu<'_, Message, Theme, Renderer>
+{
 }

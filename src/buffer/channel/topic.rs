@@ -3,13 +3,13 @@ use data::time::rfc2822_from_timestamp;
 use data::user::ChannelUsers;
 use data::{Config, Server, User, isupport, message, target};
 use iced::widget::{Scrollable, column, container, row, rule, scrollable};
-use iced::{Color, Length, padding};
+use iced::{Color, Length, Widget, padding};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::context_menu::{self, Context, UrlContext, UserContext};
 use crate::widget::user_display::UserDisplay;
-use crate::widget::{Element, double_pass, message_content, selectable_text};
+use crate::widget::{Renderer, double_pass, message_content, selectable_text};
 use crate::{Theme, font, theme};
 
 #[derive(Debug, Clone)]
@@ -70,7 +70,7 @@ pub fn view<'a>(
     registry: &'a dyn data::metadata::Registry,
     previews: &'a data::preview::Collection,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let set_by = who.map(|user| {
         let user_in_channel = users.and_then(|users| users.resolve(user));
 
@@ -121,11 +121,12 @@ pub fn view<'a>(
             content = content.push(
                 selectable_text(format!(" at {rfc2822}"))
                     .font_maybe(theme::font_style::topic(theme).map(font::get))
-                    .style(theme::selectable_text::topic),
+                    .style(theme::selectable_text::topic)
+                    .boxed(),
             );
         }
 
-        Element::new(content).map(Message::ContextMenu)
+        content.boxed().map(Message::ContextMenu)
     });
 
     let content = column![
@@ -202,6 +203,7 @@ pub fn view<'a>(
                 entry
                     .view(context, length, config, theme, false)
                     .map(Message::ContextMenu)
+                    .boxed()
             },
             None,
             config,
@@ -223,7 +225,7 @@ pub fn view<'a>(
     // Use double pass to limit layout to `max_lines` of text
     column![
         double_pass(
-            container(column((0..max_lines).map(|_| "".into())))
+            container(column((0..max_lines).map(|_| "")))
                 .width(Length::Fill)
                 .padding(padding()),
             column![container(scrollable)].width(Length::Fill),
@@ -234,7 +236,6 @@ pub fn view<'a>(
     ]
     .padding(padding::top(4))
     .spacing(8)
-    .into()
 }
 
 fn padding() -> [u16; 2] {

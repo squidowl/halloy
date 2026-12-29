@@ -92,19 +92,19 @@ date_rule_text = "<color string>"
 # change_mode = <text style>
 # change_nick = <text style>
 # change_topic = <text style>
+# fail = <text style>
 # invite = <text style>
 # join = <text style>
 # join_topic = <text style>
 # kick = <text style>
+# monitored_online = <text style>
+# monitored_offline = <text style>
+# note = <text style>
 # part = <text style>
 # quit = <text style>
 # request_topic = <text style>
-# monitored_online = <text style>
-# monitored_offline = <text style>
-# standard_reply_fail = <text style>
-# standard_reply_warn = <text style>
-# standard_reply_note = <text style>
 # wallops = <text style>
+# warn = <text style>
 default = <text style>
 
 [formatting]

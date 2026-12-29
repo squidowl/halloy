@@ -14,11 +14,12 @@ use data::{
 use iced::Length::Shrink;
 use iced::widget::text::{Ellipsis, LineHeight, Wrapping};
 use iced::widget::{
-    Column, Row, Scrollable, Space, button, column, container, pane_grid, row,
-    rule, scrollable, space, stack,
+    Scrollable, Space, button, column, container, pane_grid, row, rule,
+    scrollable, space, stack,
 };
 use iced::{
-    Alignment, Border, ContentFit, Length, Padding, Task, mouse, padding,
+    Alignment, Border, ContentFit, Length, Padding, Task, Widget, mouse,
+    padding,
 };
 use itertools::Either;
 
@@ -26,7 +27,8 @@ use super::{Focus, Panes, Server};
 use crate::buffer::typing;
 use crate::widget::text_color_svg::TextColorSvg;
 use crate::widget::{
-    Element, Text, TextExt, context_menu, double_pass, image, text,
+    Column, Element, Renderer, Row, Text, TextExt, context_menu, double_pass,
+    image, text,
 };
 use crate::{Theme, font, icon, platform_specific, theme, window};
 
@@ -565,7 +567,7 @@ impl Sidebar {
         );
 
         if menu.is_empty() {
-            base.into()
+            base.boxed()
         } else {
             let key_bind_font_size =
                 config.font.size.map_or(theme::TEXT_SIZE, f32::from) - 2.0;
@@ -617,7 +619,7 @@ impl Sidebar {
                             .width(length)
                             .padding(config.context_menu.padding.entry)
                             .on_press(message)
-                            .into()
+                            .boxed()
                         };
 
                     match menu {
@@ -748,8 +750,8 @@ impl Sidebar {
                         Menu::HorizontalRule => match length {
                             Length::Fill => container(rule::horizontal(1))
                                 .padding([0, 6])
-                                .into(),
-                            _ => Space::new().width(length).height(1).into(),
+                                .boxed(),
+                            _ => Space::new().width(length).height(1).boxed(),
                         },
                         Menu::Update => context_button(
                             text("New version available")
@@ -793,7 +795,7 @@ impl Sidebar {
                     }
                 },
             )
-            .into()
+            .boxed()
         }
     }
 
@@ -811,7 +813,7 @@ impl Sidebar {
         show_muted_buffers: bool,
         typing_animation: Option<&'a typing::Animation>,
         is_focused_window: bool,
-    ) -> Option<Element<'a, Message>> {
+    ) -> Option<impl Widget<Message, Theme, Renderer> + 'a> {
         if self.hidden {
             return None;
         }
@@ -842,7 +844,7 @@ impl Sidebar {
             let mut buffers = vec![];
 
             if config.sidebar.position.is_horizontal() {
-                buffers.push(space::horizontal().width(4).into());
+                buffers.push(space::horizontal().width(4).boxed());
             }
 
             for (index, sidebar_buffer_group) in
@@ -855,13 +857,13 @@ impl Sidebar {
                         buffers.push(
                             space::horizontal()
                                 .width(config.sidebar.spacing.server)
-                                .into(),
+                                .boxed(),
                         );
                     } else {
                         buffers.push(
                             space::vertical()
                                 .height(config.sidebar.spacing.server)
-                                .into(),
+                                .boxed(),
                         );
                     }
                 }
@@ -968,7 +970,7 @@ impl Sidebar {
                         user_menu_button,
                     ];
 
-                    container(content)
+                    container(content.boxed())
                 }
                 sidebar::Position::Top | sidebar::Position::Bottom => {
                     // Add buffers to a row.
@@ -1001,7 +1003,7 @@ impl Sidebar {
                     ]
                     .align_y(Alignment::Center);
 
-                    container(content)
+                    container(content.boxed())
                 }
             }
         };
@@ -1031,20 +1033,23 @@ impl Sidebar {
 
         let content = if config.sidebar.position.is_horizontal() {
             container(
-                content(Length::Shrink).width(Length::Fill).padding(padding),
+                content(Length::Shrink)
+                    .width(Length::Fill)
+                    .padding(padding)
+                    .boxed(),
             )
         } else {
             let first_pass = content(Length::Shrink);
             let second_pass = content(Length::Fill);
 
-            container(double_pass(first_pass, second_pass))
+            container(double_pass(first_pass, second_pass).boxed())
                 .width(Shrink.max(
                     config.sidebar.max_width.map_or(f32::INFINITY, f32::from),
                 ))
                 .padding(padding)
         };
 
-        Some(content.into())
+        Some(content.boxed())
     }
 }
 
@@ -1474,8 +1479,8 @@ fn upstream_buffer_title<'a>(
                         .font_maybe(title_font.clone())
                         .wrapping(Wrapping::None)
                         .ellipsis(Ellipsis::End)
-                        .into(),
-                    Space::new().width(6).into(),
+                        .boxed(),
+                    Space::new().width(6).boxed(),
                     text(server.name.to_string())
                         .line_height(LineHeight::Relative(1.0))
                         .size(font_size)
@@ -1483,7 +1488,7 @@ fn upstream_buffer_title<'a>(
                         .font_maybe(title_font)
                         .wrapping(Wrapping::None)
                         .ellipsis(Ellipsis::End)
-                        .into(),
+                        .boxed(),
                 ]
             } else {
                 vec![
@@ -1494,7 +1499,7 @@ fn upstream_buffer_title<'a>(
                         .font_maybe(title_font)
                         .wrapping(Wrapping::None)
                         .ellipsis(Ellipsis::End)
-                        .into(),
+                        .boxed(),
                 ]
             }
         }
@@ -1520,7 +1525,7 @@ fn upstream_buffer_title<'a>(
                     .font_maybe(title_font)
                     .wrapping(Wrapping::None)
                     .ellipsis(Ellipsis::End)
-                    .into(),
+                    .boxed(),
             ]
         }
         buffer::Upstream::Query(_, query) => {
@@ -1538,7 +1543,7 @@ fn upstream_buffer_title<'a>(
                     .font_maybe(title_font)
                     .wrapping(Wrapping::None)
                     .ellipsis(Ellipsis::End)
-                    .into(),
+                    .boxed(),
             ]
         }
     }
@@ -1752,7 +1757,7 @@ fn upstream_buffer_button<'a>(
             .unwrap_or(0),
     };
 
-    let mut content = row![].align_y(iced::Alignment::Center);
+    let mut content = Row::new().align_y(iced::Alignment::Center);
 
     content = content.extend(sidebar_icon(
         config,
@@ -1777,16 +1782,21 @@ fn upstream_buffer_button<'a>(
     content = content.extend(buffer_title);
 
     if can_show_typing && config.sidebar.typing.is_position_right() {
-        content = content.push(Space::new().width(Length::Fill));
+        content = content.push(Space::new().width(Length::Fill).boxed());
 
         if let Some(typing_indicator) = typing_indicator {
             content = content
-                .push(Space::new().width(TITLE_HORIZONTAL_PADDING))
+                .push(Space::new().width(TITLE_HORIZONTAL_PADDING).boxed())
                 .push(typing_indicator);
         } else {
-            content = content.push(Space::new().width(
-                TITLE_HORIZONTAL_PADDING + dimensions.typing_indicator_width,
-            ));
+            content = content.push(
+                Space::new()
+                    .width(
+                        TITLE_HORIZONTAL_PADDING
+                            + dimensions.typing_indicator_width,
+                    )
+                    .boxed(),
+            );
         }
     }
 
@@ -1899,9 +1909,9 @@ fn upstream_buffer_button<'a>(
         row![base, disclosure_button]
             .width(*width)
             .align_y(iced::Alignment::Center)
-            .into()
+            .boxed()
     } else {
-        base.into()
+        base.boxed()
     };
 
     upstream_buffer_context_menu(
@@ -2092,16 +2102,16 @@ fn upstream_buffer_context_menu<'a>(
                         .width(length),
                     )
                     .padding(config.context_menu.padding.entry)
-                    .into();
+                    .boxed();
                 }
                 Entry::HorizontalRule => match length {
                     Length::Fill => {
                         return container(rule::horizontal(1))
                             .padding([0, 6])
-                            .into();
+                            .boxed();
                     }
                     _ => {
-                        return Space::new().width(length).height(1).into();
+                        return Space::new().width(length).height(1).boxed();
                     }
                 },
                 Entry::ToggleCollapse => {
@@ -2133,10 +2143,10 @@ fn upstream_buffer_context_menu<'a>(
                     theme::button::primary(theme, status, false)
                 })
                 .on_press_maybe(message)
-                .into()
+                .boxed()
         },
     )
-    .into()
+    .boxed()
 }
 
 fn internal_buffer_button<'a>(
@@ -2244,7 +2254,7 @@ fn internal_buffer_button<'a>(
 
     let title: &'static str = (&buffer).into();
 
-    let mut content = row![].align_y(iced::Alignment::Center);
+    let mut content = Row::new().align_y(iced::Alignment::Center);
 
     content = content.extend(sidebar_icon(
         config,
@@ -2268,7 +2278,8 @@ fn internal_buffer_button<'a>(
             .style(theme::text::primary)
             .font_maybe(theme::font_style::primary(theme).map(font::get))
             .wrapping(Wrapping::None)
-            .ellipsis(Ellipsis::End),
+            .ellipsis(Ellipsis::End)
+            .boxed(),
     );
 
     let base =
@@ -2334,7 +2345,7 @@ fn internal_buffer_button<'a>(
     );
 
     if entries.is_empty() {
-        base.into()
+        base.boxed()
     } else {
         context_menu(
             context_menu::MouseButton::default(),
@@ -2383,20 +2394,23 @@ fn internal_buffer_button<'a>(
                                 .width(length),
                         )
                         .padding(config.context_menu.padding.entry)
-                        .into();
+                        .boxed();
                     }
                     Entry::HorizontalRule => match length {
                         Length::Fill => {
                             return container(rule::horizontal(1))
                                 .padding([0, 6])
-                                .into();
+                                .boxed();
                         }
                         _ => {
-                            return Space::new().width(length).height(1).into();
+                            return Space::new()
+                                .width(length)
+                                .height(1)
+                                .boxed();
                         }
                     },
                     _ => {
-                        return row![].into();
+                        return Space::new().boxed();
                     }
                 };
 
@@ -2407,10 +2421,10 @@ fn internal_buffer_button<'a>(
                         theme::button::primary(theme, status, false)
                     })
                     .on_press_maybe(message)
-                    .into()
+                    .boxed()
             },
         )
-        .into()
+        .boxed()
     }
 }
 
@@ -2444,11 +2458,11 @@ fn sidebar_icon<'a>(
                 ))
                 .width(dimensions.icon_size)
                 .height(dimensions.icon_size)
-                .into(),
+                .boxed(),
                 Icon::Internal(icon) => container(icon)
                     .width(dimensions.icon_size)
                     .height(dimensions.icon_size)
-                    .into(),
+                    .boxed(),
             };
 
             let badge: Option<Element<'a, Message>> =
@@ -2480,7 +2494,7 @@ fn sidebar_icon<'a>(
                             badge
                         ],
                     ]
-                    .into(),
+                    .boxed(),
                 ),
                 dimensions.icon_padded_size(),
                 if show_typing_gutter {
@@ -2519,7 +2533,7 @@ fn sidebar_icon<'a>(
                                 .height(indicator_size)
                             ]
                             .align_y(iced::Alignment::Center)
-                            .into(),
+                            .boxed(),
                         ),
                         indicator_size.max(dimensions.typing_indicator_height),
                         Length::Fixed(0.0),
@@ -2534,7 +2548,7 @@ fn sidebar_icon<'a>(
                             )
                             .width(indicator_size)
                             .height(indicator_size)
-                            .into(),
+                            .boxed(),
                         ),
                         indicator_size,
                         Length::Fixed(
@@ -2570,8 +2584,11 @@ fn sidebar_icon<'a>(
     if config.sidebar.position.is_horizontal() {
         if let Some(icon) = icon {
             Either::Left(
-                vec![icon, Space::new().width(TITLE_HORIZONTAL_PADDING).into()]
-                    .into_iter(),
+                vec![
+                    icon,
+                    Space::new().width(TITLE_HORIZONTAL_PADDING).boxed(),
+                ]
+                .into_iter(),
             )
         } else {
             Either::Right(iter::empty())
@@ -2588,8 +2605,8 @@ fn sidebar_icon<'a>(
                         icon
                     ])
                 ]
-                .into(),
-                Space::new().width(TITLE_HORIZONTAL_PADDING).into(),
+                .boxed(),
+                Space::new().width(TITLE_HORIZONTAL_PADDING).boxed(),
             ]
             .into_iter(),
         )
@@ -2618,7 +2635,7 @@ fn sidebar_icon_badge<'a>(
     .height(dimensions.icon_badge_padded_size)
     .padding(dimensions.icon_badge_padding as f32)
     .align_y(iced::Alignment::Start)
-    .into()
+    .boxed()
 }
 
 #[derive(Debug, Default, Clone, Copy)]

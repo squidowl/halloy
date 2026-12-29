@@ -4,10 +4,10 @@ use data::config::display::nickname::Metadata;
 use data::target::{Query, TargetRef};
 use data::user::AccessLevel;
 use data::{Config, User, metadata};
-use iced::Color;
 use iced::alignment::Vertical;
 use iced::widget::text::Wrapping;
 use iced::widget::{container, row};
+use iced::{Color, Widget};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{Element, selectable_text, text};
@@ -120,7 +120,7 @@ impl UserDisplay {
                     background: Some(iced::Background::Color(highlight_color)),
                     ..Default::default()
                 })
-                .into()
+                .boxed()
         } else {
             base
         };
@@ -174,14 +174,14 @@ impl UserDisplay {
                         )
                     ]
                     .spacing(theme::ICON_SPACE)
-                    .into()
+                    .boxed()
                 })
                 .style(theme::container::tooltip)
                 .padding(8),
-                iced::widget::tooltip::Position::Top,
             )
+            .position(iced::widget::tooltip::Position::Top)
             .delay(iced::time::Duration::ZERO)
-            .into()
+            .boxed()
         } else {
             base
         };
@@ -192,7 +192,7 @@ impl UserDisplay {
                     border: theme::focus_border(theme),
                     ..Default::default()
                 })
-                .into()
+                .boxed()
         } else {
             base
         }
@@ -359,7 +359,7 @@ impl UserDisplayData {
                         .size_maybe(size)
                         .line_height(line_height)
                         .wrapping(Wrapping::None)
-                        .into()
+                        .boxed()
                 } else {
                     widget::text(content)
                         .color_maybe(style.color)
@@ -367,7 +367,7 @@ impl UserDisplayData {
                         .size_maybe(size)
                         .line_height(line_height)
                         .wrapping(Wrapping::None)
-                        .into()
+                        .boxed()
                 }
             };
 
@@ -378,14 +378,14 @@ impl UserDisplayData {
                     .font(*font::ICON)
                     .style(move |_| style)
                     .size(theme::ICON_SIZE)
-                    .into()
+                    .boxed()
             } else {
                 widget::text(unicode.to_string())
                     .color_maybe(style.color)
                     .line_height(line_height)
                     .font(*font::ICON)
                     .size(theme::ICON_SIZE)
-                    .into()
+                    .boxed()
             }
         };
 
@@ -398,7 +398,7 @@ impl UserDisplayData {
             ]
             .spacing(theme::ICON_SPACE)
             .align_y(Vertical::Center)
-            .into()
+            .boxed()
         } else {
             text_piece(self.left, font)
         }

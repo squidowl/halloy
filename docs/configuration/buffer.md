@@ -1056,19 +1056,19 @@ enabled = false
 | `change_mode`         | Message is sent when a mode is set                                                                                        |
 | `change_nick`         | Message is sent when a user changes nick                                                                                  |
 | `change_topic`        | Message is sent when a channel topic is changed (or the topic is requested via /topic)                                    |
+| `fail`                | Message is sent when a command/function fails or an error with the session                                                |
 | `invite`              | Message is sent when a user is invited to a channel                                                                       |
 | `join`                | Message is sent when a user joins a channel                                                                               |
 | `join_topic`          | Message is sent when the client joins a channel (does not include message sent when topic changes)                        |
 | `kick`                | Message is sent when a user is kicked from a channel                                                                      |
 | `monitored_offline`   | Message is sent when a monitored user goes offline                                                                        |
 | `monitored_online`    | Message is sent when a monitored user goes online                                                                         |
+| `note`                | Message is sent when there is information about a command/function or session                                             |
 | `part`                | Message is sent when a user leaves a channel                                                                              |
 | `quit`                | Message is sent when a user closes the connection to a channel or server                                                  |
 | `request_topic`       | Message is response to a `/topic` request for the channel topic                                                           |
-| `standard_reply_fail` | Message is sent when a command/function fails or an error with the session                                                |
-| `standard_reply_note` | Message is sent when there is information about a command/function or session                                             |
-| `standard_reply_warn` | Message is sent when there is feedback about a command/function or session                                                |
 | `wallops`             | Message is sent by operators to all users with mode +w on the network                                                     |
+| `warn`                | Message is sent when there is feedback about a command/function or session                                                |
 | `default`             | Pseudo-type to provide fallback settings for when a specific event type has not been configured                           |
 
 #### `enabled`
@@ -1152,19 +1152,19 @@ dimmed = true
 | `change_mode`          | `false`     |
 | `change_nick`          | `true`      |
 | `change_topic`         | `false`     |
+| `fail`                 | `false`     |
 | `invite`               | `false`     |
 | `join`                 | `true`      |
 | `join_topic`           | `true`      |
 | `kick`                 | `false`     |
 | `monitored_offline`    | `false`     |
 | `monitored_online`     | `false`     |
+| `note`                 | `false`     |
 | `part`                 | `true`      |
 | `quit`                 | `true`      |
 | `request_topic`        | `false`     |
-| `standard_reply_fail`  | `false`     |
-| `standard_reply_note`  | `false`     |
-| `standard_reply_warn`  | `false`     |
 | `wallops`              | `false`     |
+| `warn`                 | `false`     |
 :::
 
 #### `triggers_unread`
@@ -1188,19 +1188,19 @@ triggers_unread = true
 | `change_mode`          | `false`     |
 | `change_nick`          | `false`     |
 | `change_topic`         | `true`      |
+| `fail`                 | `true`      |
 | `invite`               | `true`      |
 | `join`                 | `false`     |
 | `join_topic`           | `false`     |
 | `kick`                 | `true`      |
 | `monitored_offline`    | `true`      |
 | `monitored_online`     | `true`      |
+| `note`                 | `true`      |
 | `part`                 | `false`     |
 | `quit`                 | `false`     |
 | `request_topic`        | `true`      |
-| `standard_reply_fail`  | `true`      |
-| `standard_reply_note`  | `true`      |
-| `standard_reply_warn`  | `true`      |
 | `wallops`              | `true`      |
+| `warn`                 | `true`      |
 :::
 
 #### `username_format`

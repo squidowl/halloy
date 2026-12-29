@@ -6,6 +6,10 @@ use super::Theme;
 impl Catalog for Theme {
     type Class<'a> = StyleFn<'a, Self>;
 
+    fn selection(&self) -> Color {
+        self.styles().buffer.selection
+    }
+
     fn default<'a>() -> Self::Class<'a> {
         Box::new(primary)
     }

@@ -1,10 +1,10 @@
 use data::config;
 use iced::widget::text::Wrapping;
 use iced::widget::{button, checkbox, column, container, text};
-use iced::{Length, alignment};
+use iced::{Length, Widget, alignment};
 
 use super::Message;
-use crate::widget::{self, Element};
+use crate::widget::{self, Renderer};
 use crate::{Theme, font, theme};
 
 pub fn view<'a>(
@@ -12,7 +12,7 @@ pub fn view<'a>(
     config: &config::Server,
     font_config: &config::Font,
     theme: &Theme,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let content = column![
         text("Connect to server?"),
         text(raw)
@@ -29,7 +29,8 @@ pub fn view<'a>(
                     super::ServerConnect::DangerouslyAcceptInvalidCerts(toggle),
                 )
             })
-            .label("Accept invalid certificates"),
+            .label("Accept invalid certificates")
+            .boxed(),
     )
     .push(
         column![
@@ -58,12 +59,12 @@ pub fn view<'a>(
             ))
             .on_press(Message::Cancel),
         ]
-        .spacing(4),
+        .spacing(4)
+        .boxed(),
     )
     .spacing(20)
     .align_x(iced::Alignment::Center);
 
     widget::modal::container(content, font_config)
         .style(theme::container::tooltip)
-        .into()
 }

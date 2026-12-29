@@ -80,17 +80,15 @@ const_format = { workspace = true }
 dirs = { workspace = true }
 image = { workspace = true }
 iced = { workspace = true, features = [
-    "wgpu",
-    "tiny-skia",
-    "fira-sans",
-    "tokio",
     "advanced",
+    "crisp",
+    "fira-sans",
+    "highlighter",
     "image",
     "svg",
-    "wayland",
-    "x11",
-    "crisp",
-    "highlighter",
+    "tokio",
+    "vello-cpu",
+    "wgpu",
 ] }
 unicode-segmentation = { workspace = true }
 
@@ -116,14 +114,12 @@ mundy = { version = "0.2.3", default-features = false, features = [
 [dev-dependencies]
 iced = { workspace = true, features = [
     "wgpu",
-    "tiny-skia",
+    "vello-cpu",
     "fira-sans",
     "tokio",
     "advanced",
     "image",
     "svg",
-    "wayland",
-    "x11",
     "crisp",
     "debug",
 ] }
@@ -157,19 +153,33 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+iced = { workspace = true, features = [
+    "wayland",
+    "wayland-decorations",
+    "wayland-dlopen",
+    "x11",
+] }
 zbus = { version = "6.3", default-features = false, features = ["tokio"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+iced = { workspace = true, features = [
+    "wayland",
+    "wayland-decorations",
+    "wayland-dlopen",
+    "x11",
+] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3.0.2"
 windows_exe_info = "0.4"
 
 [patch.crates-io]
-iced = { git = "https://github.com/squidowl/iced", rev = "138b1d0ddc86e108f7d4f25765afca126a8dc166" }
-iced_core = { git = "https://github.com/squidowl/iced", rev = "138b1d0ddc86e108f7d4f25765afca126a8dc166" }
-iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "138b1d0ddc86e108f7d4f25765afca126a8dc166" }
+iced = { git = "https://github.com/squidowl/iced", rev = "54e9a825d72517d1251db98ff4af6f26630b3a95" }
+iced_core = { git = "https://github.com/squidowl/iced", rev = "54e9a825d72517d1251db98ff4af6f26630b3a95" }
+iced_wgpu = { git = "https://github.com/squidowl/iced", rev = "54e9a825d72517d1251db98ff4af6f26630b3a95" }
 
 [patch."https://github.com/hecrj/cosmic-text.git"]
-cosmic-text = { git = "https://github.com/squidowl/cosmic-text", rev = "f959ab5f753a911ce3c3649c22494b07da5d5340" }
+cosmic-text = { git = "https://github.com/squidowl/cosmic-text", rev = "6336cac13f118d4068ebb150eec142116caed7e8" }
 
 [profile.packaging]
 inherits = "release"
