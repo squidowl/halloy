@@ -9,7 +9,6 @@ use data::capabilities::{
     MultilineBatchKind, MultilineLimits, multiline_concat_lines,
 };
 use data::client::{self, ClientsContext};
-use data::config::buffer::mentions;
 use data::config::buffer::text_input::{
     AutoFormat, KeyBindings, MAX_LINES_DEFAULT,
 };
@@ -17,8 +16,6 @@ use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
 use data::input::{self, CodeFence, RawInput};
-use data::isupport::CaseMap;
-use data::message::UserLookup;
 use data::rate_limit::TokenPriority;
 use data::server::Server;
 use data::target::{self, Target};
@@ -44,6 +41,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use self::completion::Completion;
 use self::composer::Composer;
 use self::exec::run as execute_shell_command;
+use self::focus_controller::{Control, Rows};
 use super::message_focus::{FocusDirection, focus_outline_when};
 use crate::widget::key_press::is_numpad;
 use crate::widget::user_display::UserDisplay;
@@ -57,6 +55,8 @@ use crate::{Theme, font, theme};
 mod completion;
 mod composer;
 mod exec;
+mod focus_controller;
+pub mod mentions;
 mod spans;
 
 const TYPING_REFRESH_INTERVAL: Duration = Duration::from_secs(4);
@@ -239,12 +239,11 @@ pub fn view<'a>(
     state: &'a State,
     our_user: Option<&User>,
     channel: Option<(&'a target::Channel, client::ChannelState)>,
-    users: UserLookup<'_>,
+    mentions: mentions::Context<'_>,
     channel_users: Option<&'a ChannelUsers>,
     server: &'a Server,
     registry: &'a dyn metadata::Registry,
     multiline_limits: Option<MultilineLimits>,
-    can_send_mentions: bool,
     config: &'a Config,
     theme: &'a Theme,
     filehost_url: Option<&'a str>,
@@ -254,7 +253,7 @@ pub fn view<'a>(
     let our_nick = our_user.map(User::nickname);
 
     let mentions_by_line =
-        state.mentions_by_line(users, can_send_mentions, config);
+        mentions.by_line(&state.composer, &state.message_starts());
 
     let max_lines = composer_max_lines(
         config.buffer.text_input.max_lines,
@@ -534,33 +533,31 @@ pub fn view<'a>(
 
             hover_while_focused(
                 spinner,
-                state.focused_control == Some(Control::CancelUploads),
+                state.focus_controller.is(&Control::CancelUploads),
             )
         });
 
-    let maybe_upload_button =
-        (filehost_url.is_some() && config.filehost.button()).then(|| {
-            let button = tooltip(
-                button(center(crate::icon::plus().size(15)))
-                    .padding(4)
-                    .width(23)
-                    .height(23)
-                    .style(|theme, status| {
-                        theme::button::secondary(theme, status, false)
-                    })
-                    .on_press(Message::UploadFile),
-                config.tooltips.show_for_buttons().then_some("Upload file"),
-                tooltip::Position::Top,
-                theme,
-            );
+    let maybe_upload_button = (filehost_url.is_some()
+        && config.filehost.button())
+    .then(|| {
+        let button = tooltip(
+            button(center(crate::icon::plus().size(15)))
+                .padding(4)
+                .width(23)
+                .height(23)
+                .style(|theme, status| {
+                    theme::button::secondary(theme, status, false)
+                })
+                .on_press(Message::UploadFile),
+            config.tooltips.show_for_buttons().then_some("Upload file"),
+            tooltip::Position::Top,
+            theme,
+        );
 
-            hover_while_focused(
-                button,
-                state.focused_control == Some(Control::Upload),
-            )
-        });
+        hover_while_focused(button, state.focus_controller.is(&Control::Upload))
+    });
 
-    let mentions = if can_send_mentions && config.buffer.mentions.show_bar {
+    let bar_mentions = if mentions.show_bar() {
         state.with_reply_mention(our_nick, mentions_by_line.iter().flatten())
     } else {
         vec![]
@@ -568,8 +565,8 @@ pub fn view<'a>(
 
     let maybe_draft_bar = draft_bar(
         state.reply_preview.as_ref(),
-        mentions,
-        state.focused_control.as_ref(),
+        bar_mentions,
+        &state.focus_controller,
         channel_users,
         registry,
         config,
@@ -711,7 +708,7 @@ fn maybe_our_user<'a>(
 fn draft_bar<'a>(
     reply_preview: Option<&'a message::ReplyPreview>,
     mentions: Vec<Nick>,
-    focused: Option<&Control>,
+    focus: &focus_controller::Manager,
     channel_users: Option<&'a ChannelUsers>,
     registry: &'a dyn metadata::Registry,
     config: &'a Config,
@@ -764,7 +761,7 @@ fn draft_bar<'a>(
         .align_y(Alignment::Center);
 
         let chips = row(mentions.into_iter().map(|nick| {
-            let is_focused = focused == Some(&Control::Mention(nick.clone()));
+            let is_focused = focus.is(&Control::Mention(nick.clone()));
 
             hover_while_focused(
                 mention_chip(nick, font_size, registry, config, theme),
@@ -799,7 +796,7 @@ fn draft_bar<'a>(
             theme,
         );
 
-        hover_while_focused(button, focused == Some(&Control::Reply))
+        hover_while_focused(button, focus.is(&Control::Reply))
     });
 
     // the reply preview takes the free space and truncates first
@@ -855,39 +852,6 @@ fn hover_while_focused<'a>(
     );
 
     focus_outline_when(hovered.boxed(), is_focused)
-}
-
-/// resolves a nickname typed in the draft to the user it would mention
-fn typed_nick_lookup<'a>(
-    config: &'a Config,
-    users: UserLookup<'a>,
-    casemapping: CaseMap,
-) -> impl Fn(Nick) -> Option<Nick> + 'a {
-    move |nick: Nick| {
-        if config
-            .buffer
-            .nickname
-            .is_excluded_from_detection(&nick, casemapping)
-        {
-            return None;
-        }
-
-        users.get(nick).map(|user| user.nickname().clone())
-    }
-}
-
-/// how nicknames typed in `buffer`'s input resolve to users
-pub fn user_lookup<'a>(
-    buffer: &'a Upstream,
-    clients: &'a client::Map,
-) -> UserLookup<'a> {
-    match buffer {
-        Upstream::Channel(server, channel) => {
-            UserLookup::channel(clients.get_channel_users(server, channel))
-        }
-        Upstream::Query(_, query) => UserLookup::query(query),
-        Upstream::Server(_) => UserLookup::channel(None),
-    }
 }
 
 fn mention_chip<'a>(
@@ -1013,22 +977,7 @@ pub struct State {
     upload_abort_handles: Vec<futures::future::AbortHandle>,
     draft_reply: Option<input::DraftReply>,
     reply_preview: Option<message::ReplyPreview>,
-    focused_control: Option<Control>,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum Control {
-    Mention(Nick),
-    Reply,
-    Input,
-    CancelUploads,
-    Upload,
-}
-
-impl Control {
-    fn is_right(&self) -> bool {
-        matches!(self, Self::Reply | Self::CancelUploads | Self::Upload)
-    }
+    focus_controller: focus_controller::Manager,
 }
 
 #[derive(Debug, Clone)]
@@ -1056,7 +1005,7 @@ impl Default for State {
             upload_abort_handles: Vec::new(),
             draft_reply: None,
             reply_preview: None,
-            focused_control: None,
+            focus_controller: focus_controller::Manager::default(),
         }
     }
 }
@@ -1134,7 +1083,8 @@ impl State {
         }
 
         // a recalled message isn't the draft until it is edited
-        if self.add_typed_mentions(buffer, clients, config)
+        if mentions::Context::new(buffer, clients, config)
+            .add_typed(&mut self.composer)
             && self.selected_history.is_none()
         {
             self.record_draft(buffer, storage);
@@ -1310,7 +1260,8 @@ impl State {
                 }
             }
             Message::Send => {
-                self.flush_mentions(buffer, clients, config);
+                mentions::Context::new(buffer, clients, config)
+                    .flush(&mut self.composer);
 
                 let cursor = self.composer.content().cursor();
 
@@ -1354,7 +1305,8 @@ impl State {
                     let result =
                         self.on_completion(buffer, storage, actions, false);
 
-                    self.track_mention(&entry, buffer, clients);
+                    mentions::Context::new(buffer, clients, config)
+                        .mention_completed(&mut self.composer, &entry);
                     self.record_draft(buffer, storage);
 
                     result
@@ -1428,15 +1380,10 @@ impl State {
                         buffer,
                         self.composer.draft().clone(),
                     );
-                    let mut line_mentions = self
-                        .mentions_by_line(
-                            user_lookup(buffer, clients),
-                            clients.get_server_can_send_mentions(
-                                buffer.as_server(),
-                            ),
-                            config,
-                        )
-                        .into_iter();
+                    let mut line_mentions =
+                        mentions::Context::new(buffer, clients, config)
+                            .by_line(&self.composer, &self.message_starts())
+                            .into_iter();
                     self.composer.clear();
                     self.reset_typing();
 
@@ -1489,7 +1436,8 @@ impl State {
                     let result =
                         self.on_completion(buffer, storage, actions, false);
 
-                    self.track_mention(&entry, buffer, clients);
+                    mentions::Context::new(buffer, clients, config)
+                        .mention_completed(&mut self.composer, &entry);
                     self.record_draft(buffer, storage);
 
                     // If there is only one tab candidate process the completion immediately.
@@ -1525,7 +1473,8 @@ impl State {
                     let result =
                         self.on_completion(buffer, storage, actions, false);
 
-                    self.track_mention(&entry, buffer, clients);
+                    mentions::Context::new(buffer, clients, config)
+                        .mention_completed(&mut self.composer, &entry);
                     self.record_draft(buffer, storage);
                     self.process_completion_and_notice(
                         buffer, clients, storage, config,
@@ -1826,7 +1775,7 @@ impl State {
                 (Task::none(), Some(Event::NavigateFocus(direction, repeat)))
             }
             Message::ExitFocus => {
-                self.focused_control = None;
+                self.focus_controller.clear();
 
                 (self.focus(), Some(Event::ExitFocus))
             }
@@ -1928,7 +1877,7 @@ impl State {
                 (self.focus(), None)
             }
             Message::ActivateFocusedControl => {
-                let focused = self.focused_control.take().filter(|control| {
+                let focused = self.focus_controller.take().filter(|control| {
                     self.is_shown(control, buffer, clients, config)
                 });
 
@@ -1958,12 +1907,13 @@ impl State {
                 }
             }
             Message::RemoveFocusedControl => {
-                let Some(control) = self.focused_control.clone() else {
+                let Some(control) = self.focus_controller.focused().cloned()
+                else {
                     return (Task::none(), None);
                 };
 
                 if !self.is_shown(&control, buffer, clients, config) {
-                    self.focused_control = None;
+                    self.focus_controller.clear();
 
                     return (self.focus(), Some(Event::ExitFocus));
                 }
@@ -1993,7 +1943,7 @@ impl State {
                 }
 
                 let focus_task = if self.uploading == 0
-                    && self.focused_control == Some(Control::CancelUploads)
+                    && self.focus_controller.is(&Control::CancelUploads)
                 {
                     let next = if self.is_shown(
                         &Control::Upload,
@@ -2033,10 +1983,10 @@ impl State {
                 (task, None)
             }
             Message::Action(action) => {
-                if (in_focus_mode || self.focused_control.is_some())
+                if (in_focus_mode || self.focus_controller.is_focused())
                     && matches!(action, text_editor::Action::Click(_, _))
                 {
-                    self.focused_control = None;
+                    self.focus_controller.clear();
 
                     return (Task::none(), Some(Event::ExitFocus));
                 }
@@ -3164,7 +3114,8 @@ impl State {
 
         // a nick picked from the user list is meant as a mention
         self.composer.insert_mention(nick);
-        self.add_typed_mentions(&buffer, clients, config);
+        mentions::Context::new(&buffer, clients, config)
+            .add_typed(&mut self.composer);
 
         self.reparse_if_changed(&buffer, clients, config);
         self.record_draft(&buffer, storage);
@@ -3181,7 +3132,8 @@ impl State {
             return self.completion.close_picker();
         }
 
-        self.flush_mentions(buffer, clients, config);
+        mentions::Context::new(buffer, clients, config)
+            .flush(&mut self.composer);
 
         if self.remove_mention_before_cursor(buffer, clients, storage, config) {
             self.completion.close_picker();
@@ -3256,79 +3208,8 @@ impl State {
         });
     }
 
-    fn track_mention(
-        &mut self,
-        entry: &completion::Entry,
-        buffer: &buffer::Upstream,
-        clients: &client::Map,
-    ) {
-        // `append_suffix` is false when cycling back to the original prompt
-        let completion::Entry::Word {
-            next,
-            append_suffix: true,
-        } = entry
-        else {
-            return;
-        };
-
-        let nick = Nick::from_str(next, self.composer.casemapping());
-
-        if user_lookup(buffer, clients).get(nick.clone()).is_none() {
-            return;
-        }
-
-        self.composer.insert_mention(nick);
-    }
-
-    /// nicknames each line of the draft mentions, in `users`
-    ///
-    /// without server support for mentions, receivers find them by searching
-    /// the text for their nickname, so any nickname typed in any case counts
-    fn mentions_by_line(
-        &self,
-        users: UserLookup<'_>,
-        can_send_mentions: bool,
-        config: &Config,
-    ) -> Vec<Vec<Nick>> {
-        let lookup =
-            typed_nick_lookup(config, users, self.composer.casemapping());
-
-        self.composer.mentions_by_line(
-            &self.message_starts(),
-            (!can_send_mentions).then_some(&lookup),
-        )
-    }
-
     fn message_starts(&self) -> Vec<Option<usize>> {
         self.parsed.iter().map(|line| line.message_start).collect()
-    }
-
-    fn flush_mentions(
-        &mut self,
-        buffer: &buffer::Upstream,
-        clients: &client::Map,
-        config: &Config,
-    ) {
-        self.composer.end_debounce();
-        self.add_typed_mentions(buffer, clients, config);
-    }
-
-    fn add_typed_mentions(
-        &mut self,
-        buffer: &buffer::Upstream,
-        clients: &client::Map,
-        config: &Config,
-    ) -> bool {
-        let lookup = typed_nick_lookup(
-            config,
-            user_lookup(buffer, clients),
-            self.composer.casemapping(),
-        );
-
-        self.composer.add_typed_mentions(
-            (config.buffer.mentions.mode == mentions::Mode::Implicit)
-                .then_some(&lookup),
-        )
     }
 
     fn draft_bar_items(
@@ -3337,26 +3218,21 @@ impl State {
         clients: &client::Map,
         config: &Config,
     ) -> Vec<Control> {
-        let can_send_mentions =
-            clients.get_server_can_send_mentions(buffer.as_server());
+        let mentions = mentions::Context::new(buffer, clients, config);
 
-        let mentions = if can_send_mentions && config.buffer.mentions.show_bar {
+        let bar = if mentions.show_bar() {
             self.with_reply_mention(
                 clients.nickname(buffer.as_server()),
-                self.mentions_by_line(
-                    user_lookup(buffer, clients),
-                    can_send_mentions,
-                    config,
-                )
-                .iter()
-                .flatten(),
+                mentions
+                    .by_line(&self.composer, &self.message_starts())
+                    .iter()
+                    .flatten(),
             )
         } else {
             vec![]
         };
 
-        mentions
-            .into_iter()
+        bar.into_iter()
             .map(Control::Mention)
             .chain(self.reply_preview.is_some().then_some(Control::Reply))
             .collect()
@@ -3367,7 +3243,7 @@ impl State {
         buffer: &buffer::Upstream,
         clients: &client::Map,
         config: &Config,
-    ) -> [Vec<Control>; 2] {
+    ) -> Rows {
         let has_filehost = clients.get_filehost(buffer.as_server()).is_some();
 
         let input_row = [
@@ -3381,44 +3257,58 @@ impl State {
         .flatten()
         .collect();
 
-        [self.draft_bar_items(buffer, clients, config), input_row]
-    }
-
-    pub fn focused_control(&self) -> Control {
-        self.focused_control.clone().unwrap_or(Control::Input)
+        Rows::new(self.draft_bar_items(buffer, clients, config), input_row)
     }
 
     pub fn control_focused(&self) -> bool {
-        self.focused_control.is_some()
+        self.focus_controller.is_focused()
     }
 
     pub fn clear_control_focus(&mut self) -> bool {
-        self.focused_control.take().is_some()
+        self.focus_controller.clear()
     }
 
-    pub fn focus_control(&mut self, control: Control) -> Task<Message> {
-        if control == Control::Input {
-            self.focused_control = None;
-
-            self.focus()
-        } else {
-            self.focused_control = Some(control);
-
+    fn focus_control(&mut self, control: Control) -> Task<Message> {
+        if self.focus_controller.focus(control) {
             iced::advanced::widget::operate(
                 iced::advanced::widget::operation::focusable::unfocus(),
             )
+        } else {
+            self.focus()
         }
     }
 
-    pub fn first_draft_bar_control(
-        &self,
+    /// moves focus between the draft bar and input row controls. returns none
+    /// when focus leaves them.
+    pub fn navigate_controls(
+        &mut self,
+        direction: FocusDirection,
         buffer: &buffer::Upstream,
         clients: &client::Map,
         config: &Config,
-    ) -> Option<Control> {
-        self.draft_bar_items(buffer, clients, config)
+    ) -> Option<Task<Message>> {
+        let rows = self.control_rows(buffer, clients, config);
+        let to = self.focus_controller.navigate(&rows, direction)?;
+
+        if to == Control::Input && !self.focus_controller.is_focused() {
+            return None;
+        }
+
+        Some(self.focus_control(to))
+    }
+
+    pub fn focus_draft_bar(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) -> Option<Task<Message>> {
+        let control = self
+            .draft_bar_items(buffer, clients, config)
             .into_iter()
-            .next()
+            .next()?;
+
+        Some(self.focus_control(control))
     }
 
     fn is_shown(
@@ -3428,59 +3318,7 @@ impl State {
         clients: &client::Map,
         config: &Config,
     ) -> bool {
-        self.control_rows(buffer, clients, config)
-            .iter()
-            .any(|row| row.contains(control))
-    }
-
-    pub fn navigate_from(
-        &self,
-        from: &Control,
-        direction: FocusDirection,
-        buffer: &buffer::Upstream,
-        clients: &client::Map,
-        config: &Config,
-    ) -> Option<Control> {
-        let rows = self.control_rows(buffer, clients, config);
-
-        let Some((row, index)) =
-            rows.iter().enumerate().find_map(|(row, controls)| {
-                controls
-                    .iter()
-                    .position(|control| control == from)
-                    .map(|index| (row, index))
-            })
-        else {
-            return Some(Control::Input);
-        };
-
-        let same_end = |controls: &[Control]| {
-            if from.is_right() {
-                controls.iter().rev().find(|control| control.is_right())
-            } else {
-                controls.iter().find(|control| !control.is_right())
-            }
-            .cloned()
-        };
-
-        match (direction, row) {
-            (FocusDirection::Left, _) => {
-                Some(rows[row][index.saturating_sub(1)].clone())
-            }
-            (FocusDirection::Right, _) => {
-                Some(rows[row][(index + 1).min(rows[row].len() - 1)].clone())
-            }
-            (FocusDirection::Up, 0) => None,
-            // the input spans the row, so any control above it will do
-            (FocusDirection::Up, _) if *from == Control::Input => {
-                same_end(&rows[0]).or_else(|| rows[0].first().cloned())
-            }
-            (FocusDirection::Up, _) => same_end(&rows[0]),
-            (FocusDirection::Down, 0) => {
-                same_end(&rows[1]).or(Some(Control::Input))
-            }
-            (FocusDirection::Down, _) => Some(Control::Input),
-        }
+        self.control_rows(buffer, clients, config).contains(control)
     }
 
     fn remove_draft_bar_item(
@@ -3491,10 +3329,7 @@ impl State {
         storage: &mut storage::Manager,
         config: &Config,
     ) -> (Task<Message>, Option<Event>) {
-        let position = self
-            .draft_bar_items(buffer, clients, config)
-            .iter()
-            .position(|candidate| candidate == item);
+        let before = self.draft_bar_items(buffer, clients, config);
 
         match item {
             Control::Mention(nick) => {
@@ -3508,14 +3343,9 @@ impl State {
 
         self.reparse_if_changed(buffer, clients, config);
 
-        let remaining = self.draft_bar_items(buffer, clients, config);
-        self.focused_control = position
-            .and_then(|position| {
-                remaining.get(position).or_else(|| remaining.last())
-            })
-            .cloned();
+        let after = self.draft_bar_items(buffer, clients, config);
 
-        if self.focused_control.is_some() {
+        if self.focus_controller.refocus(item, &before, &after) {
             (Task::none(), None)
         } else {
             (self.focus(), Some(Event::ExitFocus))

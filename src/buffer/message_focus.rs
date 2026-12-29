@@ -93,23 +93,11 @@ impl Manager {
     ) {
         match event {
             input_view::Event::NavigateFocus(direction, repeat) => {
-                if self.focused_message.is_none() {
-                    let from = input_view.focused_control();
-
-                    match input_view.navigate_from(
-                        &from, direction, upstream, clients, config,
-                    ) {
-                        None => {}
-                        Some(input_view::Control::Input)
-                            if from == input_view::Control::Input => {}
-                        Some(to) => {
-                            return (
-                                Task::none(),
-                                input_view.focus_control(to),
-                                None,
-                            );
-                        }
-                    }
+                if self.focused_message.is_none()
+                    && let Some(input_task) = input_view
+                        .navigate_controls(direction, upstream, clients, config)
+                {
+                    return (Task::none(), input_task, None);
                 }
 
                 let was_in_mode = self.focused_message.is_some();
@@ -134,14 +122,10 @@ impl Manager {
                     scroll_event
                 {
                     if direction == FocusDirection::Down
-                        && let Some(control) = input_view
-                            .first_draft_bar_control(upstream, clients, config)
+                        && let Some(input_task) = input_view
+                            .focus_draft_bar(upstream, clients, config)
                     {
-                        return (
-                            scroll_task,
-                            input_view.focus_control(control),
-                            context_menu_event,
-                        );
+                        return (scroll_task, input_task, context_menu_event);
                     }
 
                     let (input_task, _) = input_view.update(

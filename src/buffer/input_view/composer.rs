@@ -12,8 +12,7 @@ use itertools::Itertools;
 
 use super::input_lines;
 
-/// resolves a typed nickname to the user it would mention
-pub type Lookup<'a> = &'a dyn Fn(Nick) -> Option<Nick>;
+pub type TypedNickToMention<'a> = &'a dyn Fn(Nick) -> Option<Nick>;
 
 #[derive(Debug, Clone)]
 pub struct Composer {
@@ -164,7 +163,10 @@ impl Composer {
     /// mentions nicknames that `lookup` knows and that weren't in the text the
     /// last time this ran, so that a removed mention stays removed until its
     /// nickname is typed again. returns true if any were found.
-    pub fn add_typed_mentions(&mut self, lookup: Option<Lookup<'_>>) -> bool {
+    pub fn add_typed_mentions(
+        &mut self,
+        lookup: Option<TypedNickToMention<'_>>,
+    ) -> bool {
         if self.searched == self.draft.text {
             return false;
         }
@@ -215,17 +217,17 @@ impl Composer {
         self.draft.remove_mentions(nick)
     }
 
-    /// `search` also mentions every nickname in the text that it knows, in any
+    /// `lookup` also mentions every nickname in the text that it knows, in any
     /// case
     pub fn mentions_by_line(
         &self,
         message_starts: &[Option<usize>],
-        search: Option<Lookup<'_>>,
+        lookup: Option<TypedNickToMention<'_>>,
     ) -> Vec<Vec<Nick>> {
         let mut by_line =
             vec![Vec::new(); input_lines(&self.draft.text).count()];
 
-        for (range, nick) in self.mention_ranges(message_starts, search) {
+        for (range, nick) in self.mention_ranges(message_starts, lookup) {
             let line = self.draft.text[..range.start].matches('\n').count();
 
             if !by_line[line].contains(&nick) {
@@ -260,7 +262,7 @@ impl Composer {
     fn mention_ranges(
         &self,
         message_starts: &[Option<usize>],
-        search: Option<Lookup<'_>>,
+        lookup: Option<TypedNickToMention<'_>>,
     ) -> Vec<(Range<usize>, Nick)> {
         let mut line_start = 0;
         let message_starts = input_lines(&self.draft.text)
@@ -277,7 +279,7 @@ impl Composer {
             })
             .collect::<Vec<_>>();
 
-        let typed = search.map_or_else(Vec::new, |lookup| {
+        let typed = lookup.map_or_else(Vec::new, |lookup| {
             find_typed_nicks(&self.draft.text, self.casemapping, true, lookup)
         });
 
@@ -328,7 +330,7 @@ fn find_typed_nicks(
     text: &str,
     casemapping: CaseMap,
     case_insensitive: bool,
-    lookup: Lookup<'_>,
+    lookup: TypedNickToMention<'_>,
 ) -> Vec<(Range<usize>, Nick)> {
     // a nickname inside a link is part of the link, not a mention
     let urls = message::find_urls(text);
