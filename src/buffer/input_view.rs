@@ -60,6 +60,7 @@ mod exec;
 mod spans;
 
 const TYPING_REFRESH_INTERVAL: Duration = Duration::from_secs(4);
+const MENTION_DEBOUNCE: Duration = Duration::from_millis(200);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FocusAction {
@@ -142,6 +143,7 @@ pub enum Message {
         url: Option<String>,
     },
     UploadAnimTick,
+    MentionsDebounced(u64),
     CancelUploads,
     SpinnerHovered(bool),
     SetDraftReply {
@@ -1109,7 +1111,9 @@ impl State {
             clients.get_server_casemapping_or_default(buffer.as_server()),
         );
 
-        let result = self.handle_message(
+        let revision = self.composer.revision();
+
+        let (mut task, event) = self.handle_message(
             message,
             in_focus_mode,
             buffer,
@@ -1124,6 +1128,11 @@ impl State {
         // completions, cuts, replies, etc. change the text outside of edits
         self.reparse_if_changed(buffer, clients, config);
 
+        if self.composer.revision() != revision {
+            let revision = self.composer.debounce();
+            task = Task::batch([task, Self::schedule_debounce(revision)]);
+        }
+
         // a recalled message isn't the draft until it is edited
         if self.add_typed_mentions(buffer, clients, config)
             && self.selected_history.is_none()
@@ -1131,7 +1140,7 @@ impl State {
             self.record_draft(buffer, storage);
         }
 
-        result
+        (task, event)
     }
 
     fn handle_message(
@@ -1301,6 +1310,8 @@ impl State {
                 }
             }
             Message::Send => {
+                self.flush_mentions(buffer, clients, config);
+
                 let cursor = self.composer.content().cursor();
 
                 // Reset notice
@@ -1782,6 +1793,13 @@ impl State {
                 (anim, Some(event))
             }
             Message::FilesSelected(_) => (Task::none(), None),
+            Message::MentionsDebounced(revision) => {
+                if self.composer.debouncing() == Some(revision) {
+                    self.composer.end_debounce();
+                }
+
+                (Task::none(), None)
+            }
             Message::UploadAnimTick => {
                 if self.uploading > 0 {
                     self.upload_anim =
@@ -2308,6 +2326,12 @@ impl State {
             text_editor::Edit::Paste(std::sync::Arc::new(insert)),
         ));
         self.composer.modify(reset_undo_history);
+    }
+
+    fn schedule_debounce(revision: u64) -> Task<Message> {
+        Task::perform(time::sleep(MENTION_DEBOUNCE), move |()| {
+            Message::MentionsDebounced(revision)
+        })
     }
 
     fn schedule_anim_tick() -> Task<Message> {
@@ -3157,6 +3181,8 @@ impl State {
             return self.completion.close_picker();
         }
 
+        self.flush_mentions(buffer, clients, config);
+
         if self.remove_mention_before_cursor(buffer, clients, storage, config) {
             self.completion.close_picker();
 
@@ -3275,6 +3301,16 @@ impl State {
 
     fn message_starts(&self) -> Vec<Option<usize>> {
         self.parsed.iter().map(|line| line.message_start).collect()
+    }
+
+    fn flush_mentions(
+        &mut self,
+        buffer: &buffer::Upstream,
+        clients: &client::Map,
+        config: &Config,
+    ) {
+        self.composer.end_debounce();
+        self.add_typed_mentions(buffer, clients, config);
     }
 
     fn add_typed_mentions(

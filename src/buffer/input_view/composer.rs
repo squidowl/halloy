@@ -24,6 +24,7 @@ pub struct Composer {
     revision: u64,
     /// the text as `add_typed_mentions` last saw it
     searched: String,
+    debouncing: Option<u64>,
 }
 
 impl Default for Composer {
@@ -57,6 +58,7 @@ impl Composer {
             casemapping,
             revision: 0,
             searched,
+            debouncing: None,
         }
     }
 
@@ -130,6 +132,19 @@ impl Composer {
         self.load(&Draft::default());
     }
 
+    pub fn debounce(&mut self) -> u64 {
+        self.debouncing = Some(self.revision);
+        self.revision
+    }
+
+    pub fn debouncing(&self) -> Option<u64> {
+        self.debouncing
+    }
+
+    pub fn end_debounce(&mut self) {
+        self.debouncing = None;
+    }
+
     pub fn insert_mention(&mut self, nick: Nick) -> bool {
         let Some(range) = completed_nick_range(
             &self.draft.text,
@@ -154,10 +169,8 @@ impl Composer {
             return false;
         }
 
-        let searched =
-            mem::replace(&mut self.searched, self.draft.text.clone());
-
         let Some(lookup) = lookup else {
+            self.searched = self.draft.text.clone();
             return false;
         };
 
@@ -172,6 +185,14 @@ impl Composer {
         };
 
         let found = find(&self.draft.text);
+
+        if found.iter().any(|span| self.debouncing_at(&span.range)) {
+            return false;
+        }
+
+        let searched =
+            mem::replace(&mut self.searched, self.draft.text.clone());
+
         let mut seen = Draft::new(searched.clone(), find(&searched));
         seen.edit(
             self.draft.text.clone(),
@@ -262,7 +283,12 @@ impl Composer {
 
         self.draft
             .mentions()
-            .chain(typed.iter().map(|(range, nick)| (range, nick)))
+            .chain(
+                typed
+                    .iter()
+                    .filter(|(range, _)| !self.debouncing_at(range))
+                    .map(|(range, nick)| (range, nick)),
+            )
             .sorted_by_key(|(range, _)| range.start)
             .filter(|(range, _)| {
                 let line = self.draft.text[..range.start].matches('\n').count();
@@ -271,6 +297,11 @@ impl Composer {
             })
             .map(|(range, nick)| (range.clone(), nick.clone()))
             .collect()
+    }
+
+    fn debouncing_at(&self, range: &Range<usize>) -> bool {
+        self.debouncing.is_some()
+            && (range.start..=range.end).contains(&self.cursor_offset())
     }
 
     fn cursor_offset(&self) -> usize {
