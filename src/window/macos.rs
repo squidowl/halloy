@@ -3,7 +3,6 @@ use std::ptr::NonNull;
 use std::sync::Once;
 
 use block2::RcBlock;
-use iced::{Subscription, event, mouse};
 use objc2::rc::Retained;
 use objc2::sel;
 use objc2_app_kit::{
@@ -13,8 +12,9 @@ use objc2_app_kit::{
 use objc2_foundation::{MainThreadMarker, NSString, NSUserDefaults, ns_string};
 
 thread_local! {
-    // set on a titlebar double click, read in handle_click. iced may still
-    // have eaten the click, so that's checked there
+    // set on a titlebar double click, taken in handle_titlebar_double_click.
+    // cleared on every left press, so a click iced captured never leaks into
+    // a later one
     static PENDING_WINDOW: RefCell<Option<Retained<NSWindow>>> =
         const { RefCell::new(None) };
 }
@@ -131,29 +131,15 @@ fn is_titlebar_click(window: &NSWindow, event: &NSEvent) -> bool {
     true
 }
 
-/// Left presses. The bool says whether iced ignored the press.
-pub fn clicks() -> Subscription<bool> {
-    event::listen_with(|event, status, _window| match event {
-        iced::Event::Mouse(mouse::Event::ButtonPressed {
-            button: mouse::Button::Left,
-            ..
-        }) => Some(status == event::Status::Ignored),
-        _ => None,
-    })
-}
-
-/// Zooms or minimizes if the last press was a titlebar double click
-/// and iced didn't handle it.
-pub fn handle_click(ignored: bool) {
+/// Zooms or minimizes if the last press was a titlebar double click.
+///
+/// Call on `Event::LeftClick`, which is only produced for presses iced ignored.
+pub fn handle_titlebar_double_click() {
     let window = PENDING_WINDOW.with_borrow_mut(Option::take);
 
     let Some(window) = window else {
         return;
     };
-
-    if !ignored {
-        return;
-    }
 
     let action = NSUserDefaults::standardUserDefaults()
         .stringForKey(ns_string!("AppleActionOnDoubleClick"))

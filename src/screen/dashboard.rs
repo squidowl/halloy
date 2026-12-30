@@ -2993,9 +2993,13 @@ impl Dashboard {
                     )
                 })
             }
-            LeftClick => self
-                .exit_focus_mode_task()
-                .unwrap_or_else(|| self.refocus_pane()),
+            LeftClick => {
+                #[cfg(target_os = "macos")]
+                window::macos::handle_titlebar_double_click();
+
+                self.exit_focus_mode_task()
+                    .unwrap_or_else(|| self.refocus_pane())
+            }
             ResetFocus => {
                 // While the action menu is open, its overlay handles clicks
                 if self
