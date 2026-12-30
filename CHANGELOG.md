@@ -49,7 +49,7 @@ Changed:
 Thanks:
 
 - Contributions: @auronandace, @kasper93, @furudean, @rtmongold, @ransagy
-- Bug reports: @makoConstruct, steinex
+- Bug reports: @makoConstruct, steinex, @furudean
 - Feature requests: @sebbu2, @Victorious3, @RoboDanjal, @hulleyrob, Robbler
 
 # 2026.10.1 (2026-12-05)
