@@ -91,7 +91,7 @@ core-foundation = "0.10"
 core-foundation-sys = "0.8"
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-zbus-secret-service-keyring-store = { version = "=2.0", default-features = false, features = [
+zbus-secret-service-keyring-store = { version = "2.1", default-features = false, features = [
     "rt-tokio", "crypto-rust",
 ] }
 
