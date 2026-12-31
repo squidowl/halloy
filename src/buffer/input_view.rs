@@ -564,6 +564,7 @@ pub fn view<'a>(
     };
 
     let maybe_draft_bar = draft_bar(
+        state.draft_reply.is_some(),
         state.reply_preview.as_ref(),
         bar_mentions,
         &state.focus_controller,
@@ -706,6 +707,7 @@ fn maybe_our_user<'a>(
 }
 
 fn draft_bar<'a>(
+    has_reply: bool,
     reply_preview: Option<&'a message::ReplyPreview>,
     mentions: Vec<Nick>,
     focus: &focus_controller::Manager,
@@ -714,13 +716,13 @@ fn draft_bar<'a>(
     config: &'a Config,
     theme: &'a Theme,
 ) -> Option<Element<'a, Message>> {
-    if reply_preview.is_none() && mentions.is_empty() {
+    if !has_reply && mentions.is_empty() {
         return None;
     }
 
     let font_size = config.font.size.map_or(theme::TEXT_SIZE, f32::from) * 0.85;
 
-    let reply = reply_preview.map(|reply_preview| {
+    let reply = has_reply.then(|| {
         row![
             crate::icon::reply().style(theme::text::primary),
             row![
@@ -728,7 +730,7 @@ fn draft_bar<'a>(
                     .style(theme::text::primary)
                     .size(font_size),
                 reply_preview_content(
-                    Some(reply_preview),
+                    reply_preview,
                     false,
                     false,
                     font_size,
@@ -803,11 +805,7 @@ fn draft_bar<'a>(
     let content = row![]
         .extend(reply.map(|reply| container(reply).width(Length::Fill).boxed()))
         .extend(mentions.map(iced::Widget::boxed))
-        .extend(
-            reply_preview
-                .is_none()
-                .then(|| Space::new().width(Length::Fill).boxed()),
-        )
+        .extend((!has_reply).then(|| Space::new().width(Length::Fill).boxed()))
         .extend(remove_reply)
         .spacing(6)
         .height(20)
@@ -3234,7 +3232,7 @@ impl State {
 
         bar.into_iter()
             .map(Control::Mention)
-            .chain(self.reply_preview.is_some().then_some(Control::Reply))
+            .chain(self.draft_reply.is_some().then_some(Control::Reply))
             .collect()
     }
 

@@ -1646,31 +1646,47 @@ impl Dashboard {
 
                 match event {
                     Some(model::Event::Opened(kind)) => {
-                        if matches!(
-                            config.buffer.scroll_position_on_open,
-                            ScrollPosition::OldestUnread
-                        ) && let Some((window, pane, state)) =
+                        if let Some((window, pane, state)) =
                             self.panes.get_mut_by_history_kind(&kind)
                         {
-                            return (
-                                state
-                                    .buffer
-                                    .scroll_to_backlog(
-                                        &self.models,
-                                        storage,
-                                        config,
-                                        false,
+                            // TODO: Look in storage to generate a reply preview
+                            // if it's not available in the model.
+                            if let Some(draft_reply) =
+                                state.buffer.get_draft_reply()
+                                && let Some(reply_preview) =
+                                    self.models.generate_reply_preview(
+                                        &kind,
+                                        &draft_reply.id,
+                                        &draft_reply.time,
                                     )
-                                    .map(move |message| {
-                                        Message::Pane(
-                                            window,
-                                            pane::Message::Buffer(
-                                                pane, message,
-                                            ),
+                            {
+                                state.buffer.set_reply_preview(reply_preview);
+                            }
+
+                            if matches!(
+                                config.buffer.scroll_position_on_open,
+                                ScrollPosition::OldestUnread
+                            ) {
+                                return (
+                                    state
+                                        .buffer
+                                        .scroll_to_backlog(
+                                            &self.models,
+                                            storage,
+                                            config,
+                                            false,
                                         )
-                                    }),
-                                None,
-                            );
+                                        .map(move |message| {
+                                            Message::Pane(
+                                                window,
+                                                pane::Message::Buffer(
+                                                    pane, message,
+                                                ),
+                                            )
+                                        }),
+                                    None,
+                                );
+                            }
                         }
                     }
                     Some(model::Event::GoToMessage(navigation))
