@@ -1,11 +1,13 @@
 use iced::advanced::layout::{self, Layout};
-use iced::advanced::widget::{self, Widget};
-use iced::advanced::{self, Shell, overlay, renderer};
+use iced::advanced::{self, Shell, Widget as _, overlay, renderer, widget};
 use iced::keyboard::key;
 use iced::{
     Alignment, Color, Element, Event, Length, Rectangle, Shadow, Size, Vector,
-    keyboard, mouse, touch,
+    Widget, keyboard, mouse, touch,
 };
+
+use crate::Theme;
+use crate::widget::{Container, Renderer};
 
 const BASE_WIDTH: f32 = 380.0;
 const BASE_BUTTON_WIDTH: f32 = 250.0;
@@ -20,9 +22,9 @@ pub fn button_width(font: &data::config::Font) -> Length {
 }
 
 pub fn container<'a, Message: 'a>(
-    content: impl Into<crate::widget::Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     font: &data::config::Font,
-) -> crate::widget::Container<'a, Message> {
+) -> Container<'a, impl Widget<Message, Theme, Renderer> + 'a> {
     let scale = crate::theme::scale_for_font_size(font);
 
     iced::widget::container(
@@ -40,11 +42,11 @@ enum Position {
 }
 
 pub fn modal<'a, Message, Theme, Renderer>(
-    base: impl Into<Element<'a, Message, Theme, Renderer>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
     modal: Option<Element<'a, Message, Theme, Renderer>>,
     on_blur: impl Fn() -> Message + 'a,
     backdrop_alpha: f32,
-) -> Element<'a, Message, Theme, Renderer>
+) -> impl Widget<Message, Theme, Renderer> + 'a
 where
     Theme: 'a,
     Renderer: 'a + advanced::Renderer,
@@ -64,15 +66,14 @@ where
         Position::Center,
         shadow,
     )
-    .into()
 }
 
 pub fn top<'a, Message, Theme, Renderer>(
-    base: impl Into<Element<'a, Message, Theme, Renderer>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
     modal: Option<Element<'a, Message, Theme, Renderer>>,
     on_blur: impl Fn() -> Message + 'a,
     backdrop_alpha: f32,
-) -> Element<'a, Message, Theme, Renderer>
+) -> impl Widget<Message, Theme, Renderer> + 'a
 where
     Theme: 'a,
     Renderer: 'a + advanced::Renderer,
@@ -86,7 +87,6 @@ where
         Position::Top,
         Shadow::default(),
     )
-    .into()
 }
 
 /// A widget that displays optional modal content over a base element.
@@ -102,7 +102,7 @@ pub struct Modal<'a, Message, Theme, Renderer> {
 impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
     /// Returns a new [`Modal`]
     fn new(
-        base: impl Into<Element<'a, Message, Theme, Renderer>>,
+        base: impl Widget<Message, Theme, Renderer> + 'a,
         modal: Option<Element<'a, Message, Theme, Renderer>>,
         on_blur: impl Fn() -> Message + 'a,
         backdrop_alpha: f32,
@@ -110,7 +110,7 @@ impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
         shadow: Shadow,
     ) -> Self {
         Self {
-            base: base.into(),
+            base: base.boxed(),
             modal,
             on_blur: Box::new(on_blur),
             backdrop: Color {
@@ -123,7 +123,7 @@ impl<'a, Message, Theme, Renderer> Modal<'a, Message, Theme, Renderer> {
     }
 }
 
-impl<Message, Theme, Renderer> Widget<Message, Theme, Renderer>
+impl<Message, Theme, Renderer> widget::Widget<Message, Theme, Renderer>
     for Modal<'_, Message, Theme, Renderer>
 where
     Renderer: advanced::Renderer,
@@ -137,7 +137,7 @@ where
     }
 
     fn size(&self) -> Size<Length> {
-        self.base.as_widget().size()
+        self.base.size()
     }
 
     fn layout(
@@ -146,11 +146,7 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) {
-        self.base.as_widget_mut().layout(
-            &mut tree.children[0],
-            renderer,
-            limits,
-        );
+        self.base.layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
     }
 
@@ -178,7 +174,7 @@ where
             return;
         }
 
-        self.base.as_widget_mut().update(
+        self.base.update(
             &mut tree.children[0],
             event,
             layout,
@@ -203,7 +199,7 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget().draw(
+        self.base.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -228,7 +224,7 @@ where
         window: Size,
     ) -> Vec<overlay::Element<'b, Message, Theme, Renderer>> {
         let Some(modal) = &mut self.modal else {
-            return self.base.as_widget_mut().overlay(
+            return self.base.overlay(
                 &mut tree.children[0],
                 layout,
                 renderer,
@@ -243,9 +239,7 @@ where
             .width(Length::Fill)
             .height(Length::Fill);
 
-        modal
-            .as_widget_mut()
-            .layout(&mut tree.children[1], renderer, &limits);
+        modal.layout(&mut tree.children[1], renderer, &limits);
 
         let size = tree.children[1].size;
         let offset = size.align(
@@ -284,7 +278,7 @@ where
         if self.modal.is_some() {
             mouse::Interaction::default()
         } else {
-            self.base.as_widget().mouse_interaction(
+            self.base.mouse_interaction(
                 &tree.children[0],
                 layout,
                 cursor,
@@ -302,7 +296,7 @@ where
         renderer: &Renderer,
         operation: &mut dyn widget::Operation<()>,
     ) {
-        self.base.as_widget_mut().operate(
+        self.base.operate(
             &mut tree.children[0],
             layout,
             viewport,
@@ -359,7 +353,7 @@ where
             _ => {}
         }
 
-        self.content.as_widget_mut().update(
+        self.content.update(
             self.tree,
             event,
             self.content_layout,
@@ -401,7 +395,7 @@ where
                 Color::TRANSPARENT,
             );
 
-            self.content.as_widget().draw(
+            self.content.draw(
                 self.tree,
                 renderer,
                 theme,
@@ -418,7 +412,7 @@ where
         renderer: &Renderer,
         operation: &mut dyn widget::Operation<()>,
     ) {
-        self.content.as_widget_mut().operate(
+        self.content.operate(
             self.tree,
             self.content_layout,
             &self.layout.bounds(),
@@ -432,7 +426,7 @@ where
         cursor: mouse::Cursor,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        self.content.as_widget().mouse_interaction(
+        self.content.mouse_interaction(
             self.tree,
             self.content_layout,
             cursor,
@@ -445,7 +439,7 @@ where
         &'c mut self,
         renderer: &Renderer,
     ) -> Vec<overlay::Element<'c, Message, Theme, Renderer>> {
-        self.content.as_widget_mut().overlay(
+        self.content.overlay(
             self.tree,
             self.content_layout,
             renderer,
@@ -456,14 +450,7 @@ where
     }
 }
 
-impl<'a, Message, Theme, Renderer> From<Modal<'a, Message, Theme, Renderer>>
-    for Element<'a, Message, Theme, Renderer>
-where
-    Theme: 'a,
-    Renderer: 'a + advanced::Renderer,
-    Message: 'a,
+impl<Message, Theme, Renderer> widget::Meta
+    for Modal<'_, Message, Theme, Renderer>
 {
-    fn from(modal: Modal<'a, Message, Theme, Renderer>) -> Self {
-        Element::new(modal)
-    }
 }

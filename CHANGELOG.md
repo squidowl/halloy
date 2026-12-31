@@ -14,10 +14,13 @@ Added:
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - Support for `soju.im/bouncer-networks-notify`
 - Sidebar shows the bouncer's upstream connection status for bouncer networks
+- `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
+- New `channel_monitor` shortcut
+- `buffer.server_messages.<server_message>.self` setting tables were added to allow customization of your own server messages distinct from how everyone else's server messages are handled
+- `buffer.server_messages.condense.format_self` setting added to allow customizing the format of your own server messages in condensed messages distinct from how everyone else's server messages are formatted
 
 Fixed:
 
-- Localization of default date separators and timestamp context menu formats
 - Context menu for condensed messages in the summary format
 - Sent messages no longer briefly appear above the latest received messages when the server clock is ahead
 - Typing indicator only animates when window is focused
@@ -25,10 +28,11 @@ Fixed:
 - End key scrolls to the end of the config file in config editor
 - Home/end keys scroll to the start/end of the channel discovery and search buffers
 - Chat history requests refused by the server no longer stay pending
+- When `mark_as_read.on_message` is `"focused-buffer"` or `"open-buffers"` messages will only be marked as read when Halloy is focused/active
+- When reloading the configuration file, a changed `nickname` will trigger a nickname change in the corresponding active connection
 
 Changed:
 
-- Supported strftime formats; new list of supported specifiers is viewable at <https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications>
 - Markdown link formatting is only applied if the contents are link-shaped (specifically adheres to the [autolink](https://spec.commonmark.org/0.31.2/#autolink) format)
 - Default position right for sidebar typing indicators
 - Being kicked from a channel no longer closes the buffer
@@ -40,12 +44,33 @@ Changed:
 - Sidebar "Leave channel" now parts without closing the buffer
 - Selecting a channel in channel discovery shows its history without joining
 - Composer line limit follows the server's `draft/multiline` `max-lines` when `buffer.text_input.max_lines` is omitted
+- `mark_as_read.on_message` values renamed for clarity: `"focused"` → `"focused-buffer"` and `"open"` → `"open-buffers"`
+- `standard_reply_fail`, `standard_reply_warn`, and `standard_reply_note` theme keys have been renamed to `fail`, `warn`, and `note` respectively
+- Known error numeric messages have the `fail` theme applied to them
 
 Thanks:
 
-- Contributions: @auronandace, @sjm42, @kasper93, @furudean, @rtmongold
-- Bug reports: @makoConstruct
-- Feature requests: @sebbu2, @Victorious3, @dimaguy
+- Contributions: @auronandace, @kasper93, @furudean, @rtmongold, @ransagy
+- Bug reports: @makoConstruct, steinex, @furudean
+- Feature requests: @sebbu2, @Victorious3, @RoboDanjal, @hulleyrob, Robbler, @dimaguy
+
+# 2026.10.1 (2026-12-05)
+
+Fixed:
+
+- Localization of default date separators and timestamp context menu formats
+- Issue where \*-prefixed queries could halt history operation
+
+Changed:
+
+- TLS now uses AWS-LC and prefers hybrid `X25519MLKEM768` for TLS 1.3. Classical TLS 1.3 and TLS 1.2 remain supported.
+- DEBUG logs show negotiated TLS parameters.
+- Supported strftime formats; new list of supported specifiers is viewable at <https://docs.rs/jiff/latest/jiff/fmt/strtime/index.html#conversion-specifications>
+
+Thanks:
+
+- Contributions: @cvengler, @auronandace. @sjm42
+- Bug reports: toby_prime, Nebula
 
 # 2026.10 (2026-11-03)
 

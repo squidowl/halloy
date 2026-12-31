@@ -1,74 +1,73 @@
 use data::shortcut;
 pub use data::shortcut::Command;
 use iced::advanced::widget::Tree;
-use iced::advanced::{Layout, Shell};
-use iced::{Event, keyboard, mouse};
+use iced::advanced::{Layout, Shell, widget};
+use iced::{Event, Widget, keyboard, mouse};
 
 use super::key_press::is_numpad;
 use super::{Element, Renderer, decorate};
+use crate::Theme;
 
 pub fn shortcut<'a, Message>(
-    base: impl Into<Element<'a, Message>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
     shortcuts: Vec<data::Shortcut>,
     on_press: impl Fn(Command, bool) -> Message + 'a,
-) -> Element<'a, Message>
+) -> impl Widget<Message, Theme, Renderer> + 'a
 where
     Message: 'a,
 {
-    decorate(base)
-        .update(
-            move |modifiers: &mut shortcut::Modifiers,
-                  inner: &mut Element<'a, Message>,
-                  tree: &mut Tree,
-                  event: &iced::Event,
-                  layout: Layout,
-                  cursor: mouse::Cursor,
-                  renderer: &Renderer,
-                  shell: &mut Shell<'_, Message>,
-                  viewport: &iced::Rectangle| {
-                match &event {
-                    Event::Keyboard(keyboard::Event::KeyPressed {
-                        key,
-                        physical_key,
-                        modifiers,
-                        text,
-                        repeat,
-                        ..
-                    }) => {
-                        // Treat numpad keys as character keys when numlock is
-                        // on (i.e. text.is_some())
-                        let key_bind = if is_numpad(physical_key)
-                            && let Some(text) = text
-                        {
-                            shortcut::KeyBind::from((
-                                keyboard::Key::Character(text.clone()),
-                                *modifiers,
-                            ))
-                        } else {
-                            shortcut::KeyBind::from((key.clone(), *modifiers))
-                        };
+    decorate(base).update(
+        move |modifiers: &mut shortcut::Modifiers,
+              inner: &mut Element<'a, Message>,
+              tree: &mut Tree,
+              event: &iced::Event,
+              layout: Layout,
+              cursor: mouse::Cursor,
+              renderer: &Renderer,
+              shell: &mut Shell<'_, Message>,
+              viewport: &iced::Rectangle| {
+            match &event {
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key,
+                    physical_key,
+                    modifiers,
+                    text,
+                    repeat,
+                    ..
+                }) => {
+                    // Treat numpad keys as character keys when numlock is
+                    // on (i.e. text.is_some())
+                    let key_bind = if is_numpad(physical_key)
+                        && let Some(text) = text
+                    {
+                        shortcut::KeyBind::from((
+                            keyboard::Key::Character(text.clone()),
+                            *modifiers,
+                        ))
+                    } else {
+                        shortcut::KeyBind::from((key.clone(), *modifiers))
+                    };
 
-                        if let Some(command) = shortcuts
-                            .iter()
-                            .find_map(|shortcut| shortcut.execute(&key_bind))
-                        {
-                            shell.publish((on_press)(command, *repeat));
-                            shell.capture_event();
-                            return;
-                        }
+                    if let Some(command) = shortcuts
+                        .iter()
+                        .find_map(|shortcut| shortcut.execute(&key_bind))
+                    {
+                        shell.publish((on_press)(command, *repeat));
+                        shell.capture_event();
+                        return;
                     }
-                    Event::Keyboard(keyboard::Event::ModifiersChanged(
-                        new_modifiers,
-                    )) => {
-                        *modifiers = (*new_modifiers).into();
-                    }
-                    _ => {}
                 }
+                Event::Keyboard(keyboard::Event::ModifiersChanged(
+                    new_modifiers,
+                )) => {
+                    *modifiers = (*new_modifiers).into();
+                }
+                _ => {}
+            }
 
-                inner.as_widget_mut().update(
-                    tree, event, layout, cursor, renderer, shell, viewport,
-                );
-            },
-        )
-        .into()
+            widget::Widget::update(
+                inner, tree, event, layout, cursor, renderer, shell, viewport,
+            );
+        },
+    )
 }

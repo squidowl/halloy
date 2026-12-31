@@ -7,6 +7,7 @@ use tokio::fs;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use tokio_rustls::rustls::client::danger::{self, ServerCertVerifier};
+use tokio_rustls::rustls::crypto::SupportedKxGroup;
 use tokio_rustls::rustls::pki_types::pem::PemObject;
 use tokio_rustls::rustls::{self, pki_types};
 
@@ -68,9 +69,25 @@ pub async fn connect<'a>(
 
     let server_name = pki_types::ServerName::try_from(server.to_string())?;
 
-    Ok(TlsConnector::from(Arc::new(client_config))
+    let tls_stream = TlsConnector::from(Arc::new(client_config))
         .connect(server_name, stream)
-        .await?)
+        .await?;
+
+    let (_, connection) = tls_stream.get_ref();
+
+    log::debug!(
+        "TLS client handshake completed for {}: protocol={:?}, cipher_suite={:?}, key_exchange_group={:?}",
+        server,
+        connection.protocol_version(),
+        connection
+            .negotiated_cipher_suite()
+            .map(|suite| suite.suite()),
+        connection
+            .negotiated_key_exchange_group()
+            .map(SupportedKxGroup::name),
+    );
+
+    Ok(tls_stream)
 }
 
 #[derive(Debug)]

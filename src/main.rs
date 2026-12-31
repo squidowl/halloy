@@ -45,16 +45,16 @@ use data::version::Version;
 use data::{Notification, Server, Url, User, environment, server, version};
 use hashbrown::HashSet;
 use iced::widget::text::LineHeight;
-use iced::widget::{column, container};
-use iced::{Length, Subscription, Task, padding};
+use iced::widget::{Space, container};
+use iced::{Length, Subscription, Task, Widget, padding};
 use screen::{dashboard, help, welcome};
 use tokio_stream::wrappers::ReceiverStream;
 
 use self::event::{Event, events};
 use self::modal::Modal;
 use self::notification::Notifications;
-use self::widget::Element;
 use self::window::Window;
+use crate::widget::Renderer;
 
 pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args();
@@ -178,10 +178,8 @@ fn settings(
     let default_text_size =
         font_config.size.map_or(theme::TEXT_SIZE, f32::from);
 
-    let line_height = font_config
-        .line_height
-        .map(LineHeight::Relative)
-        .unwrap_or_default();
+    let line_height =
+        font_config.line_height.map_or_default(LineHeight::Relative);
 
     let runtime = config_load
         .as_ref()
@@ -542,9 +540,7 @@ impl Halloy {
 
         let (main_window, open_main_window) = window::open(window::Settings {
             size: fullscreen.unwrap_or(window_size),
-            position: position
-                .map(window::Position::Specific)
-                .unwrap_or_default(),
+            position: position.map_or_default(window::Position::Specific),
             min_size: Some(window::MIN_SIZE),
             exit_on_close_request: false,
             fullscreen: fullscreen.is_some(),
@@ -1661,6 +1657,7 @@ impl Halloy {
                                 message,
                                 &self.clients,
                                 self.screen.buffers_context(),
+                                self.focused_window.is_some(),
                                 &self.config,
                             );
 
@@ -1803,7 +1800,10 @@ impl Halloy {
         }
     }
 
-    fn view(&self, id: window::Id) -> Element<'_, Message> {
+    fn view(
+        &self,
+        id: window::Id,
+    ) -> impl Widget<Message, Theme, Renderer> + '_ {
         let platform_specific_padding =
             platform_specific::content_padding(&self.config);
 
@@ -1820,14 +1820,16 @@ impl Halloy {
                         &self.theme,
                         self.focused_window.is_some(),
                     )
-                    .map(Message::Dashboard),
-                Screen::Help(help) => {
-                    help.view(&self.config.font, &self.theme).map(Message::Help)
-                }
+                    .map(Message::Dashboard)
+                    .boxed(),
+                Screen::Help(help) => help
+                    .view(&self.config.font, &self.theme)
+                    .map(Message::Help)
+                    .boxed(),
                 Screen::Welcome(welcome) => {
-                    welcome.view(&self.theme).map(Message::Welcome)
+                    welcome.view(&self.theme).map(Message::Welcome).boxed()
                 }
-                Screen::Exit { .. } => column![].into(),
+                Screen::Exit { .. } => Space::new().boxed(),
             };
 
             let content = container(
@@ -1851,6 +1853,7 @@ impl Halloy {
                     modal
                         .view(&self.config.font, &self.theme)
                         .map(Message::Modal)
+                        .boxed()
                 });
 
             widget::modal(
@@ -1859,6 +1862,7 @@ impl Halloy {
                 || Message::Modal(modal::Message::Cancel),
                 0.8,
             )
+            .boxed()
         // Popped out window.
         } else if let Screen::Dashboard(dashboard) = &self.screen {
             let content = container(
@@ -1873,7 +1877,8 @@ impl Halloy {
                         &self.theme,
                         self.focused_window.is_some(),
                     )
-                    .map(Message::Dashboard),
+                    .map(Message::Dashboard)
+                    .boxed(),
             )
             .padding(padding::top(platform_specific_padding));
 
@@ -1887,6 +1892,7 @@ impl Halloy {
                     modal
                         .view(&self.config.font, &self.theme)
                         .map(Message::Modal)
+                        .boxed()
                 });
 
             widget::modal(
@@ -1895,8 +1901,9 @@ impl Halloy {
                 || Message::Modal(modal::Message::Cancel),
                 0.8,
             )
+            .boxed()
         } else {
-            column![].into()
+            Space::new().boxed()
         }
     }
 

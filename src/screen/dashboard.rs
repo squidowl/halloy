@@ -25,8 +25,8 @@ use data::{
 };
 use hashbrown::{HashMap, HashSet, hash_map};
 use iced::widget::pane_grid::{self, PaneGrid};
-use iced::widget::{center, column, container, row, stack, text};
-use iced::{Length, Size, Task, Vector, clipboard, padding};
+use iced::widget::{Space, center, container, stack, text};
+use iced::{Length, Size, Task, Vector, Widget, clipboard, padding};
 use itertools::Itertools;
 use jiff::Timestamp;
 
@@ -39,7 +39,7 @@ use crate::buffer::context_menu::ChannelsContext;
 use crate::buffer::{self, Buffer, FocusDirection};
 use crate::notification::{self, Notifications, toast};
 use crate::widget::{
-    Column, Element, Row, context_menu, selectable_text, shortcut,
+    Column, Element, Renderer, Row, context_menu, selectable_text, shortcut,
 };
 use crate::window::Window;
 use crate::{
@@ -1156,6 +1156,17 @@ impl Dashboard {
                             None,
                         );
                     }
+                    ChannelMonitor => {
+                        return (
+                            self.toggle_internal_buffer(
+                                clients,
+                                storage,
+                                config,
+                                buffer::Internal::ChannelMonitor,
+                            ),
+                            None,
+                        );
+                    }
                     ToggleFullscreen => {
                         return (
                             window::toggle_fullscreen(),
@@ -1642,31 +1653,47 @@ impl Dashboard {
 
                 match event {
                     Some(model::Event::Opened(kind)) => {
-                        if matches!(
-                            config.buffer.scroll_position_on_open,
-                            ScrollPosition::OldestUnread
-                        ) && let Some((window, pane, state)) =
+                        if let Some((window, pane, state)) =
                             self.panes.get_mut_by_history_kind(&kind)
                         {
-                            return (
-                                state
-                                    .buffer
-                                    .scroll_to_backlog(
-                                        &self.models,
-                                        storage,
-                                        config,
-                                        false,
+                            // TODO: Look in storage to generate a reply preview
+                            // if it's not available in the model.
+                            if let Some(draft_reply) =
+                                state.buffer.get_draft_reply()
+                                && let Some(reply_preview) =
+                                    self.models.generate_reply_preview(
+                                        &kind,
+                                        &draft_reply.id,
+                                        &draft_reply.time,
                                     )
-                                    .map(move |message| {
-                                        Message::Pane(
-                                            window,
-                                            pane::Message::Buffer(
-                                                pane, message,
-                                            ),
+                            {
+                                state.buffer.set_reply_preview(reply_preview);
+                            }
+
+                            if matches!(
+                                config.buffer.scroll_position_on_open,
+                                ScrollPosition::OldestUnread
+                            ) {
+                                return (
+                                    state
+                                        .buffer
+                                        .scroll_to_backlog(
+                                            &self.models,
+                                            storage,
+                                            config,
+                                            false,
                                         )
-                                    }),
-                                None,
-                            );
+                                        .map(move |message| {
+                                            Message::Pane(
+                                                window,
+                                                pane::Message::Buffer(
+                                                    pane, message,
+                                                ),
+                                            )
+                                        }),
+                                    None,
+                                );
+                            }
                         }
                     }
                     Some(model::Event::GoToMessage(navigation))
@@ -1698,7 +1725,7 @@ impl Dashboard {
         config: &'a Config,
         theme: &'a Theme,
         is_focused_window: bool,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         if let Some(state) = self.panes.popout.get(&window) {
             let pane_gap = config.pane.gap.outer;
             let top_padding =
@@ -1741,20 +1768,29 @@ impl Dashboard {
             .height(Length::Fill)
             .padding(padding);
 
-            let base = Element::new(content)
+            let base = content
+                .boxed()
                 .map(move |message| Message::Pane(window, message));
             let base = self.with_command_bar_overlay(
-                base, window, servers, clients, version, config,
+                base.boxed(),
+                window,
+                servers,
+                clients,
+                version,
+                config,
             );
 
             return self.with_keyboard_shortcuts(base, config);
         } else if let Some(editor) = self.theme_editor.as_ref()
             && editor.window == window
         {
-            return editor.view(config, theme).map(Message::ThemeEditor);
+            return editor
+                .view(config, theme)
+                .map(Message::ThemeEditor)
+                .boxed();
         }
 
-        column![].into()
+        Space::new().boxed()
     }
 
     pub fn view<'a>(
@@ -1766,7 +1802,7 @@ impl Dashboard {
         config: &'a Config,
         theme: &'a Theme,
         is_focused_window: bool,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let pane_grid: Element<_> =
             PaneGrid::new(&self.panes.main, |id, pane, maximized| {
                 let is_focused_pane = self.panes.focus
@@ -1803,7 +1839,7 @@ impl Dashboard {
             .on_resize(6, pane::Message::PaneResized)
             .on_drag(pane::Message::PaneDragged)
             .spacing(config.pane.gap.inner)
-            .into();
+            .boxed();
 
         let pane_padding = match config.sidebar.position {
             data::config::sidebar::Position::Left => {
@@ -1845,21 +1881,21 @@ impl Dashboard {
                 self.typing_animation.as_ref(),
                 is_focused_window,
             )
-            .map(|e| e.map(Message::Sidebar));
+            .map(|e| e.map(Message::Sidebar).boxed());
 
         let content = match config.sidebar.position {
             data::config::sidebar::Position::Left
             | data::config::sidebar::Position::Top => {
                 vec![
-                    side_menu.unwrap_or_else(|| row![].into()),
-                    pane_grid.into(),
+                    side_menu.unwrap_or_else(|| Space::new().boxed()),
+                    pane_grid.boxed(),
                 ]
             }
             data::config::sidebar::Position::Right
             | data::config::sidebar::Position::Bottom => {
                 vec![
-                    pane_grid.into(),
-                    side_menu.unwrap_or_else(|| row![].into()),
+                    pane_grid.boxed(),
+                    side_menu.unwrap_or_else(|| Space::new().boxed()).boxed(),
                 ]
             }
         };
@@ -1869,12 +1905,12 @@ impl Dashboard {
             Column::with_children(content)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .into()
+                .boxed()
         } else {
             Row::with_children(content)
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .into()
+                .boxed()
         };
 
         let base = self.with_command_bar_overlay(
@@ -1925,7 +1961,7 @@ impl Dashboard {
                 .padding(10.0)
                 .width(Length::Fill)
                 .align_x(iced::Alignment::Center)
-                .into()
+                .boxed()
             });
 
         let base = crate::widget::modal::top(
@@ -1975,10 +2011,10 @@ impl Dashboard {
                 .height(Length::Fill)
                 .style(theme::container::transparent_overlay),
             ]
-            .into()
+            .boxed()
         } else {
             // Wrap in stack so iced can track base properly
-            stack![base].into()
+            stack![base].boxed()
         }
     }
 
@@ -1987,7 +2023,7 @@ impl Dashboard {
         base: Element<'a, Message>,
         config: &'a Config,
     ) -> Element<'a, Message> {
-        shortcut(base, config.keyboard.shortcuts(), Message::Shortcut)
+        shortcut(base, config.keyboard.shortcuts(), Message::Shortcut).boxed()
     }
 
     pub fn handle_buffer_event(
@@ -3586,13 +3622,13 @@ impl Dashboard {
                     move |main_window_position| {
                         let (_, task) = window::open(window::Settings {
                             // Just big enough to show all components in combobox
-                            position: main_window_position
-                                .map(|point| {
+                            position: main_window_position.map_or_default(
+                                |point| {
                                     window::Position::Specific(
                                         point + Vector::new(20.0, 20.0),
                                     )
-                                })
-                                .unwrap_or_default(),
+                                },
+                            ),
                             exit_on_close_request: false,
                             ..window::settings(&config)
                         });

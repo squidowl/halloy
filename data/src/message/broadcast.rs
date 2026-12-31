@@ -19,6 +19,7 @@ pub enum Broadcast {
     Quit {
         user: User,
         comment: Option<String>,
+        ourself: bool,
     },
     ChangeNickname {
         old_nick: Nick,
@@ -48,23 +49,29 @@ impl Broadcast {
             Broadcast::Reconnected => Source::Internal(
                 source::Internal::Status(source::Status::Success),
             ),
-            Broadcast::Quit { user, .. } => {
+            Broadcast::Quit { user, ourself, .. } => {
                 Source::Server(Some(source::Server::new(
                     source::server::Kind::Quit,
                     Some(user.nickname().clone()),
                     None,
+                    *ourself,
                 )))
             }
             Broadcast::ChangeNickname {
-                old_nick, new_nick, ..
+                old_nick,
+                new_nick,
+                ourself,
+                ..
             } => Source::Server(Some(source::Server::new(
                 source::server::Kind::ChangeNick,
                 Some(old_nick.clone()),
                 Some(source::server::Change::Nick(new_nick.clone())),
+                *ourself,
             ))),
             Broadcast::ChangeHost {
                 old_user,
                 new_hostname,
+                ourself,
                 ..
             } => Source::Server(Some(source::Server::new(
                 source::server::Kind::ChangeHost,
@@ -75,12 +82,14 @@ impl Broadcast {
                         new_hostname.to_string(),
                     )
                 }),
+                *ourself,
             ))),
             Broadcast::Kick { kicker, .. } => {
                 Source::Server(Some(source::Server::new(
                     source::server::Kind::Kick,
                     Some(kicker.nickname().clone()),
                     None,
+                    true, // Broadcast of KICK is always ourself
                 )))
             }
         }
@@ -96,17 +105,18 @@ impl Broadcast {
             Broadcast::Disconnected { error } => {
                 let error = error
                     .as_ref()
-                    .map(|error| format!(" ({error})"))
-                    .unwrap_or_default();
+                    .map_or_default(|error| format!(" ({error})"));
 
                 plain(format!("Connection to server lost{error}"))
             }
             Broadcast::Reconnected => {
                 plain("Connection to server restored".into())
             }
-            Broadcast::Quit { user, comment } => {
-                quit_text(user, comment, config, casemapping)
-            }
+            Broadcast::Quit {
+                user,
+                comment,
+                ourself,
+            } => quit_text(user, comment, *ourself, config, casemapping),
             Broadcast::ChangeNickname {
                 old_nick,
                 new_nick,

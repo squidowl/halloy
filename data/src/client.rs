@@ -353,6 +353,14 @@ impl Client {
                     self.handle.try_send(command!("BOUNCER", "LISTNETWORKS"));
             }
 
+            if config.nickname != self.config.nickname {
+                self.send(
+                    None,
+                    command!("NICK", &config.nickname).into(),
+                    TokenPriority::High,
+                );
+            }
+
             // TODO: allow from_modal when modal matching to bouncer networks is added.
             if !self.capabilities.acknowledged(Capability::BouncerNetworks)
                 || config.do_not_request.contains(&Capability::BouncerNetworks)
@@ -2327,6 +2335,7 @@ impl Client {
                         inner: broadcast::Broadcast::Quit {
                             user: user.clone(),
                             comment: comment.clone(),
+                            ourself: user.nickname() == self.nickname(),
                         },
                         time: message.time(),
                     });
@@ -2949,11 +2958,10 @@ impl Client {
                     channel.topic.raw = Some(raw.to_owned());
 
                     if is_join_topic {
-                        if config
-                            .buffer
-                            .server_messages
-                            .should_drop(Some(source::server::Kind::JoinTopic))
-                        {
+                        if config.buffer.server_messages.should_drop(
+                            Some(source::server::Kind::JoinTopic),
+                            false,
+                        ) {
                             return Ok(vec![]);
                         } else {
                             // Prefix ':' to ensure it cannot match any valid
@@ -2995,11 +3003,10 @@ impl Client {
                     channel.topic.time = Some(timestamp);
 
                     if is_join_topic {
-                        if config
-                            .buffer
-                            .server_messages
-                            .should_drop(Some(source::server::Kind::JoinTopic))
-                        {
+                        if config.buffer.server_messages.should_drop(
+                            Some(source::server::Kind::JoinTopic),
+                            false,
+                        ) {
                             return Ok(vec![]);
                         } else {
                             // Prefix ':' to ensure it cannot match any valid
@@ -5253,18 +5260,14 @@ impl Client {
         &self,
         channel: &target::Channel,
     ) -> Vec<String> {
-        let mut users = self
-            .chanmap
-            .get(channel)
-            .map(|channel| {
-                channel
-                    .typing
-                    .iter()
-                    .filter(|(_, updated_at)| !is_typing_expired(**updated_at))
-                    .map(|(nick, _)| nick.to_string())
-                    .collect_vec()
-            })
-            .unwrap_or_default();
+        let mut users = self.chanmap.get(channel).map_or_default(|channel| {
+            channel
+                .typing
+                .iter()
+                .filter(|(_, updated_at)| !is_typing_expired(**updated_at))
+                .map(|(nick, _)| nick.to_string())
+                .collect_vec()
+        });
 
         users.sort_unstable();
         users
@@ -5293,8 +5296,7 @@ impl Client {
             .get(query)
             .and_then(|query_state| query_state.typing)
             .filter(|updated_at| !is_typing_expired(*updated_at))
-            .map(|_| vec![query.as_str().to_string()])
-            .unwrap_or_default()
+            .map_or_default(|_| vec![query.as_str().to_string()])
     }
 
     pub fn has_query_typing_users(&self, query: &target::Query) -> bool {

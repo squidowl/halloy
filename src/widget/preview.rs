@@ -1,13 +1,13 @@
 use data::{Config, Preview, preview};
 use iced::Length::Fit;
-use iced::widget::{column, container, stack, text};
-use iced::{ContentFit, Fill, Padding};
+use iced::widget::{button, column, container, stack, text};
+use iced::{ContentFit, Fill, Padding, Widget};
 
 use super::Element;
 use crate::widget::{animated_image, image};
 use crate::{Theme, font, theme};
 
-pub fn preview_card_parts<'a, M: 'a>(
+fn preview_card_parts<'a, M: 'a>(
     preview: &'a preview::Card,
     config: &'a Config,
     theme: &'a Theme,
@@ -23,7 +23,7 @@ pub fn preview_card_parts<'a, M: 'a>(
     let title = text(title)
         .style(theme::text::primary)
         .font_maybe(theme::font_style::primary(theme).map(font::get))
-        .into();
+        .boxed();
 
     let description = description
         .as_ref()
@@ -39,7 +39,7 @@ pub fn preview_card_parts<'a, M: 'a>(
             .clip(false)
             .height(Fit.max(config.preview.card.description_max_height))
         })
-        .into();
+        .boxed();
 
     let image = config.preview.card.show_image.then(|| {
         container(preview_image(
@@ -50,22 +50,32 @@ pub fn preview_card_parts<'a, M: 'a>(
         ))
         .padding(Padding::default().top(8))
         .height(Fit.max(config.preview.card.image_max_height))
-        .into()
+        .boxed()
     });
 
     (title, description, image)
 }
 
-pub fn preview_content<'a, M: 'a>(
+pub fn preview_content<'a, M: 'a + Clone>(
     preview: &'a Preview,
     config: &'a Config,
     theme: &'a Theme,
     on_hover: Option<fn(animated_image::hover::Request) -> M>,
+    on_image_press: Option<M>,
 ) -> Element<'a, M> {
     match preview {
         Preview::Card(preview) => {
             let (title, description, image) =
                 preview_card_parts(preview, config, theme, on_hover);
+
+            let image = image.map(|image| match on_image_press {
+                Some(on_image_press) => button(image)
+                    .on_press(on_image_press)
+                    .padding(0)
+                    .style(theme::button::bare)
+                    .boxed(),
+                None => image,
+            });
 
             container(
                 column![title, description, image]
@@ -73,7 +83,7 @@ pub fn preview_content<'a, M: 'a>(
                     .width(Fit.max(config.preview.card.max_width)),
             )
             .padding(8)
-            .into()
+            .boxed()
         }
 
         Preview::Image(img) => container(preview_image(
@@ -84,7 +94,7 @@ pub fn preview_content<'a, M: 'a>(
         ))
         .width(Fit.max(config.preview.image.max_width))
         .height(Fit.max(config.preview.image.max_height))
-        .into(),
+        .boxed(),
     }
 }
 
@@ -128,7 +138,7 @@ fn preview_image<'a, M: 'a>(
             .align_x(iced::alignment::Horizontal::Right)
             .align_y(iced::alignment::Vertical::Bottom)
         ]
-        .into()
+        .boxed()
     } else {
         image
     }

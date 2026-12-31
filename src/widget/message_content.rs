@@ -1,14 +1,31 @@
 use data::appearance::theme::{FontStyle, nickname_color};
+use data::config::buffer::nickname::ExcludeSet;
 use data::config::display::nickname::Metadata;
 use data::target::Query;
 use data::{Config, Server, User, isupport, message, metadata, target};
 use iced::widget::text::Span;
 use iced::widget::{button, span};
-use iced::{Color, Length, border};
+use iced::{Color, Length, Widget, border, keyboard, mouse};
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::selectable_rich_text::Click;
 use super::{Element, Renderer, selectable_rich_text, selectable_text};
 use crate::{Theme, font, theme};
+
+pub fn is_open_in_browser_modifier(modifiers: keyboard::Modifiers) -> bool {
+    modifiers.command() || modifiers.shift()
+}
+
+pub fn opens_in_browser(
+    button: mouse::Button,
+    modifiers: keyboard::Modifiers,
+) -> bool {
+    match button {
+        mouse::Button::Middle => true,
+        mouse::Button::Left => is_open_in_browser_modifier(modifiers),
+        _ => false,
+    }
+}
 
 pub fn message_content<'a, M: 'a + std::clone::Clone>(
     content: &'a message::Content,
@@ -26,6 +43,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
     color_transformation: Option<impl Fn(Color) -> Color>,
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
+    exclude_from_detection: Option<&ExcludeSet>,
 ) -> Element<'a, M> {
     message_content_impl::<(), M>(
         content,
@@ -45,6 +63,7 @@ pub fn message_content<'a, M: 'a + std::clone::Clone>(
         nick_prefix_to_strip,
         config,
         None,
+        exclude_from_detection,
     )
 }
 
@@ -67,6 +86,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
     focused_fragment_index: Option<usize>,
+    exclude_from_detection: Option<&ExcludeSet>,
 ) -> Element<'a, M> {
     message_content_impl(
         content,
@@ -86,6 +106,7 @@ pub fn with_context<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
         nick_prefix_to_strip,
         config,
         focused_fragment_index,
+        exclude_from_detection,
     )
 }
 
@@ -111,6 +132,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
     nick_prefix_to_strip: Option<&str>,
     config: &Config,
     focused_fragment_index: Option<usize>,
+    exclude_from_detection: Option<&ExcludeSet>,
 ) -> Element<'a, M> {
     let color_from_user = |user: &User| -> Color {
         if let Some(color) = config
@@ -172,9 +194,9 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                     .style(theme::button::bare)
                     .padding(0)
                     .on_press(on_link(default_link))
-                    .into()
+                    .boxed()
             } else {
-                selectable_text.into()
+                selectable_text.boxed()
             }
         }
         data::message::Content::Fragments(fragments) => {
@@ -264,46 +286,86 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                                     ))
                             }
                             data::message::Fragment::User(user, text) => {
-                                let color = color_from_user(user);
+                                if exclude_from_detection.is_some_and(
+                                    |exclude| exclude.contains(user.nickname()),
+                                ) {
+                                    span(text)
+                                        .font_maybe(
+                                            theme
+                                                .styles()
+                                                .text
+                                                .primary
+                                                .font_style
+                                                .map(font::get),
+                                        )
+                                        .color(transform_color(
+                                            theme.styles().text.primary.color,
+                                        ))
+                                        .border_maybe(focus_border)
+                                        .background_maybe(focus_background)
+                                } else {
+                                    let color = color_from_user(user);
 
-                                span(text)
-                                    .font_maybe(
-                                        theme
-                                            .styles()
-                                            .buffer
-                                            .nickname
-                                            .font_style
-                                            .map(font::get),
-                                    )
-                                    .color(transform_color(color))
-                                    .border_maybe(focus_border)
-                                    .background_maybe(focus_background)
-                                    .link(message::Link::User(
-                                        server.clone(),
-                                        user.clone(),
-                                    ))
+                                    span(text)
+                                        .font_maybe(
+                                            theme
+                                                .styles()
+                                                .buffer
+                                                .nickname
+                                                .font_style
+                                                .map(font::get),
+                                        )
+                                        .color(transform_color(color))
+                                        .border_maybe(focus_border)
+                                        .background_maybe(focus_background)
+                                        .link(message::Link::User(
+                                            server.clone(),
+                                            user.clone(),
+                                        ))
+                                }
                             }
                             data::message::Fragment::HighlightNick(
                                 user,
                                 text,
                             ) => {
-                                let color = color_from_user(user);
+                                if exclude_from_detection.is_some_and(
+                                    |exclude| exclude.contains(user.nickname()),
+                                ) {
+                                    span(text)
+                                        .font_maybe(
+                                            theme
+                                                .styles()
+                                                .text
+                                                .primary
+                                                .font_style
+                                                .map(font::get),
+                                        )
+                                        .color(transform_color(
+                                            theme.styles().text.primary.color,
+                                        ))
+                                        .border_maybe(focus_border)
+                                        .background_maybe(focus_background)
+                                } else {
+                                    let color = color_from_user(user);
 
-                                span(text)
-                                    .font_maybe(
-                                        theme
-                                            .styles()
-                                            .buffer
-                                            .nickname
-                                            .font_style
-                                            .map(font::get),
-                                    )
-                                    .color(transform_color(color))
-                                    .background(theme.styles().buffer.highlight)
-                                    .link(message::Link::User(
-                                        server.clone(),
-                                        user.clone(),
-                                    ))
+                                    span(text)
+                                        .font_maybe(
+                                            theme
+                                                .styles()
+                                                .buffer
+                                                .nickname
+                                                .font_style
+                                                .map(font::get),
+                                        )
+                                        .color(transform_color(color))
+                                        .background(
+                                            theme.styles().buffer.highlight,
+                                        )
+                                        .link(message::Link::User(
+                                            server.clone(),
+                                            user.clone(),
+                                        ))
+                                }
                             }
                             data::message::Fragment::HighlightMatch(text) => {
                                 span(text.as_str())
@@ -441,18 +503,26 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                     })
                     .collect::<Vec<_>>(),
             )
-            .on_link(on_link)
-            .on_link_modified(move |link| match link {
-                message::Link::Url(url)
-                | message::Link::ExpandMessage(
-                    ..,
-                    Some(message::LinkContext::Url(url)),
-                )
-                | message::Link::ContractMessage(
-                    ..,
-                    Some(message::LinkContext::Url(url)),
-                ) => Some(on_modified_url(url)),
-                _ => None,
+            .on_link(move |link, click| {
+                if let Click::Mouse { button, modifiers } = click
+                    && opens_in_browser(button, modifiers)
+                {
+                    match link {
+                        message::Link::Url(url)
+                        | message::Link::ExpandMessage(
+                            ..,
+                            Some(message::LinkContext::Url(url)),
+                        )
+                        | message::Link::ContractMessage(
+                            ..,
+                            Some(message::LinkContext::Url(url)),
+                        ) => return Some(on_modified_url(url)),
+                        // default action
+                        _ => {}
+                    }
+                }
+
+                click.is_primary().then(|| on_link(link))
             })
             .font_maybe(font_style(theme).map(font::get))
             .style(style);
@@ -461,7 +531,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
                 text = text.context_menu(link_entries, view);
             }
 
-            text.into()
+            text.boxed()
         }
         data::message::Content::Log(record) => {
             let spans: Vec<Span<'a, message::Link>> = vec![
@@ -471,7 +541,7 @@ fn message_content_impl<'a, T: Copy + 'a, M: 'a + std::clone::Clone>(
 
             selectable_rich_text::<M, message::Link, T, Theme, Renderer>(spans)
                 .style(style)
-                .into()
+                .boxed()
         }
     }
 }

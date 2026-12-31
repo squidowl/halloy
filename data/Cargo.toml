@@ -4,6 +4,7 @@ version.workspace = true
 authors.workspace = true
 license.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 
 [lib]
 name = "data"
@@ -46,7 +47,7 @@ percent-encoding = { workspace = true }
 image = { workspace = true }
 dirs = { workspace = true }
 keyring-core = "1"
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 
 equivalent = "1.0"
 base64 = "0.23.0"

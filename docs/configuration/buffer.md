@@ -761,15 +761,15 @@ on_message_sent = true
 
 ### `on_message`
 
-Marks as read when Halloy is focused and a new message arrives in a buffer that is scrolled to the bottom.  If `"focused"` then only the currently focused buffer will have new messages marked as read, while `"open"` will mark messages as read for any open buffer.
+Marks as read when Halloy is focused and a new message arrives in a buffer that is scrolled to the bottom.  If `"focused-buffer"` then only the currently focused buffer will have new messages marked as read, while `"open-buffers"` will mark messages as read for any open buffer.
 
 ```toml
 # Type: boolean
-# Values: "focused", "open", "none"
-# Default: "focused"
+# Values: "focused-buffer", "open-buffers", "none"
+# Default: "focused-buffer"
 
 [buffer.mark_as_read]
-on_message = "open"
+on_message = "open-buffers"
 ```
 
 ## `close`
@@ -882,6 +882,25 @@ color = "#C678DD"
 [[buffer.nickname.color_override]]
 regex = '''^\[.*\]$'''
 color = "#98C379"
+```
+
+### `exclude_from_detection`
+
+Nicknames to exclude from message text detection. Excluded nicknames still
+render normally as message senders and in server messages such as joins and
+parts; mentions inside user message text are shown as plain text instead of
+clickable nickname links. This applies to existing history as well as new
+messages. This is an opt-in list; Halloy does not try to guess common words.
+
+Matching is casemapping-aware, not case-sensitive: under ASCII/RFC1459,
+`exclude_from_detection = ["she"]` matches `she`, `She`, and `SHE`.
+
+```toml
+# Type: array of strings
+# Default: []
+
+[buffer.nickname]
+exclude_from_detection = ["A", "she", "chat"]
 ```
 
 ### `offline`
@@ -1022,6 +1041,11 @@ Server messages are messages sent from an IRC server.
 exclude = "*"
 include = { channels = ["#halloy"] }
 
+# Hide all of my own join messages:
+
+[buffer.server_messages.join.self]
+enabled = false
+
 # Hide all part messages
 
 [buffer.server_messages.part]
@@ -1037,20 +1061,22 @@ enabled = false
 | `change_mode`         | Message is sent when a mode is set                                                                                        |
 | `change_nick`         | Message is sent when a user changes nick                                                                                  |
 | `change_topic`        | Message is sent when a channel topic is changed (or the topic is requested via /topic)                                    |
+| `fail`                | Message is sent when a command/function fails or an error with the session                                                |
 | `invite`              | Message is sent when a user is invited to a channel                                                                       |
 | `join`                | Message is sent when a user joins a channel                                                                               |
 | `join_topic`          | Message is sent when the client joins a channel (does not include message sent when topic changes)                        |
 | `kick`                | Message is sent when a user is kicked from a channel                                                                      |
 | `monitored_offline`   | Message is sent when a monitored user goes offline                                                                        |
 | `monitored_online`    | Message is sent when a monitored user goes online                                                                         |
+| `note`                | Message is sent when there is information about a command/function or session                                             |
 | `part`                | Message is sent when a user leaves a channel                                                                              |
 | `quit`                | Message is sent when a user closes the connection to a channel or server                                                  |
 | `request_topic`       | Message is response to a `/topic` request for the channel topic                                                           |
-| `standard_reply_fail` | Message is sent when a command/function fails or an error with the session                                                |
-| `standard_reply_note` | Message is sent when there is information about a command/function or session                                             |
-| `standard_reply_warn` | Message is sent when there is feedback about a command/function or session                                                |
 | `wallops`             | Message is sent by operators to all users with mode +w on the network                                                     |
+| `warn`                | Message is sent when there is feedback about a command/function or session                                                |
 | `default`             | Pseudo-type to provide fallback settings for when a specific event type has not been configured                           |
+
+Additionally, each event type has a corresponding `<server_message>.self` type, which applies to server messages associated with you.  E.g. `quit.self` is the event type for quit messages associated with the current user (i.e. setting `buffer.server_messages.quit.self.enabled = false` will hide your own quit messages without changing whether others' quit messages are visible).
 
 #### `enabled`
 
@@ -1133,19 +1159,19 @@ dimmed = true
 | `change_mode`          | `false`     |
 | `change_nick`          | `true`      |
 | `change_topic`         | `false`     |
+| `fail`                 | `false`     |
 | `invite`               | `false`     |
 | `join`                 | `true`      |
 | `join_topic`           | `true`      |
 | `kick`                 | `false`     |
 | `monitored_offline`    | `false`     |
 | `monitored_online`     | `false`     |
+| `note`                 | `false`     |
 | `part`                 | `true`      |
 | `quit`                 | `true`      |
 | `request_topic`        | `false`     |
-| `standard_reply_fail`  | `false`     |
-| `standard_reply_note`  | `false`     |
-| `standard_reply_warn`  | `false`     |
 | `wallops`              | `false`     |
+| `warn`                 | `false`     |
 :::
 
 #### `triggers_unread`
@@ -1169,19 +1195,19 @@ triggers_unread = true
 | `change_mode`          | `false`     |
 | `change_nick`          | `false`     |
 | `change_topic`         | `true`      |
+| `fail`                 | `true`      |
 | `invite`               | `true`      |
 | `join`                 | `false`     |
 | `join_topic`           | `false`     |
 | `kick`                 | `true`      |
 | `monitored_offline`    | `true`      |
 | `monitored_online`     | `true`      |
+| `note`                 | `true`      |
 | `part`                 | `false`     |
 | `quit`                 | `false`     |
 | `request_topic`        | `true`      |
-| `standard_reply_fail`  | `true`      |
-| `standard_reply_note`  | `true`      |
-| `standard_reply_warn`  | `true`      |
 | `wallops`              | `true`      |
+| `warn`                 | `true`      |
 :::
 
 #### `username_format`
@@ -1265,6 +1291,25 @@ How to format condensed messages:
 
 [buffer.server_messages.condense]
 format = "full"
+```
+
+#### `format_self`
+
+How to format your activity in condensed messages:
+
+- `"brief"`:  Only show changes to channel state.  If you join then leave, then do not show any message.  If you join, leave, then join again, then show that you joined the channel (`+`).
+- `"detailed"`: Include messages that do not change channel state, but do not show repeated events.  If a you join then leave, show a condensed message with both events (`+-`).  But, if you join and leave many times in a row, only indicate that you left and re-joined (i.e. still `+-`).
+- `"full"`:  Include all messages in the condensed message.  If you join and leave three times, then show a symbol for each event (`+-+-+-`).
+
+If [`format`](#format) is set to `"summary"`, then this setting has no effect.  If this setting is not set, then the same format will be used for your activity that is used for other users' activity.
+
+```toml
+# Type: string
+# Values: "brief", "detailed", "full"
+# Default: not set
+
+[buffer.server_messages.condense]
+format_self = "detailed"
 ```
 
 #### `icon`

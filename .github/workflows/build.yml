@@ -33,9 +33,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: dtolnay/rust-toolchain@master # recommended when specifying toolchain
+      - uses: dtolnay/rust-toolchain@nightly
         with:
-          toolchain: nightly
           components: rustfmt
 
       - run: cargo +nightly fmt --all -- --check --color=always
@@ -69,9 +68,8 @@ jobs:
           sudo apt update
           sudo apt install $(cat .github/linux-deps.txt) git mold clang
 
-      - uses: dtolnay/rust-toolchain@master # recommended when specifying toolchain
+      - uses: dtolnay/rust-toolchain@1.98.1
         with:
-          toolchain: stable minus 3 releases
           components: clippy
           # Intel macOS is cross-checked on Apple Silicon (as shipped in the universal binary).
           targets: ${{ matrix.target.target == 'macos' && 'x86_64-apple-darwin' || '' }}
@@ -90,7 +88,7 @@ jobs:
         if: matrix.target.target == 'macos'
         run: cargo clippy --locked --profile ci --workspace --all-targets --target x86_64-apple-darwin -- -D warnings
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
         with:
           tool: cargo-nextest
       - name: Test

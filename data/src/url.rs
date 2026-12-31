@@ -125,7 +125,7 @@ fn generate_server_name(host: &str) -> &str {
 }
 
 fn parse_server_config(url: &url::Url) -> Option<config::Server> {
-    let nickname = config::random_nickname();
+    let (nickname, _) = config::random_nicknames();
 
     // Match on the host so IPv6 literals are stored without the square
     // brackets that `url::Host::to_string()` would include.

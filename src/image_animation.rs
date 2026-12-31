@@ -2,10 +2,11 @@ use std::path::PathBuf;
 
 use data::image::animation;
 use iced::widget::image::Handle;
-use iced::{Task, task};
+use iced::{Task, Widget, task};
 use uuid::Uuid;
 
-use crate::widget::{Element, animated_image, image};
+use crate::Theme;
+use crate::widget::{Renderer, animated_image, image};
 
 #[derive(Debug)]
 pub struct Animation {
@@ -43,12 +44,15 @@ impl Animation {
         self.task.abort();
     }
 
-    pub fn view<'a, M: 'a>(&self, data: &data::Image) -> Element<'a, M> {
+    pub fn view<'a, M: 'a>(
+        &self,
+        data: &data::Image,
+    ) -> impl Widget<M, Theme, Renderer> + 'a {
         let still = image::from_data(data, false, iced::ContentFit::Contain);
         if self.task.is_aborted() {
             still
         } else {
-            animated_image::view(self.id, &data.path, still)
+            animated_image::view(self.id, &data.path, still).boxed()
         }
     }
 }

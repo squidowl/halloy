@@ -1,7 +1,9 @@
 use data::appearance::theme::FontStyle;
+use iced::Widget;
 use iced::widget::pick_list;
 
-use super::Element;
+use super::Renderer;
+use crate::Theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FontStylePick(Option<FontStyle>);
@@ -33,7 +35,7 @@ impl std::fmt::Display for FontStylePick {
 pub fn font_style_pick_list<'a, Message: 'a + Clone>(
     font_style: Option<FontStyle>,
     on_selected: impl Fn(FontStylePick) -> Message + Clone + 'a,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let picks = [
         FontStylePick(None),
         FontStylePick(Some(FontStyle::Normal)),
@@ -47,5 +49,4 @@ pub fn font_style_pick_list<'a, Message: 'a + Clone>(
     })
     .on_select(on_selected)
     .placeholder("Font style")
-    .into()
 }

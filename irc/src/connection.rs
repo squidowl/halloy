@@ -25,7 +25,7 @@ pub fn prepare() {
     static INIT: Once = Once::new();
 
     INIT.call_once(|| {
-        let _ = tokio_rustls::rustls::crypto::ring::default_provider()
+        let _ = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider()
             .install_default();
     });
 }

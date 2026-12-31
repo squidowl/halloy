@@ -1,9 +1,9 @@
 use data::environment::WIKI_WEBSITE;
 use data::{Config, config};
 use iced::widget::{button, column, container, space, text};
-use iced::{Length, alignment};
+use iced::{Length, Widget, alignment};
 
-use crate::widget::{self, Element};
+use crate::widget::{self, Renderer};
 use crate::{Theme, font, icon, open_url, theme};
 
 #[derive(Debug, Clone)]
@@ -48,7 +48,7 @@ impl Help {
         &self,
         font_config: &config::Font,
         theme: &Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let config_button = button(
             container(text("Open Config Directory"))
                 .align_x(alignment::Horizontal::Center)
@@ -79,34 +79,27 @@ impl Help {
         .style(|theme, status| theme::button::secondary(theme, status, false))
         .on_press(Message::RefreshConfiguration);
 
-        let content = column![]
-            .push(icon::error().style(theme::text::error).size(35))
-            .push(space::vertical().height(10))
-            .push(text("Error reading configuration file"))
-            .push(space::vertical().height(10))
-            .push(
-                text(self.error.to_string())
-                    .style(theme::text::error)
-                    .font_maybe(
-                        theme::font_style::error(theme).map(font::get_code),
-                    ),
-            )
-            .push(space::vertical().height(10))
-            .push(
-                column![]
-                    .width(widget::modal::button_width(font_config))
-                    .spacing(4)
-                    .push(config_button)
-                    .push(wiki_button)
-                    .push(refresh_button),
-            )
-            .align_x(iced::Alignment::Center);
+        let content = column![
+            icon::error().style(theme::text::error).size(35),
+            space::vertical().height(10),
+            text("Error reading configuration file"),
+            space::vertical().height(10),
+            text(self.error.to_string())
+                .style(theme::text::error)
+                .font_maybe(
+                    theme::font_style::error(theme).map(font::get_code),
+                ),
+            space::vertical().height(10),
+            column![config_button, wiki_button, refresh_button,]
+                .width(widget::modal::button_width(font_config))
+                .spacing(4),
+        ]
+        .align_x(iced::Alignment::Center);
 
         container(content)
             .align_x(alignment::Horizontal::Center)
             .align_y(alignment::Vertical::Center)
             .width(Length::Fill)
             .height(Length::Fill)
-            .into()
     }
 }

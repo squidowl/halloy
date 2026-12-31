@@ -1,9 +1,9 @@
 use data::{Config, message};
 use iced::widget::{button, column, container, operation, text_input};
-use iced::{Length, Task, alignment};
+use iced::{Length, Task, Widget, alignment};
 
-use crate::theme;
-use crate::widget::{self, Element, text};
+use crate::widget::{self, Renderer, text};
+use crate::{Theme, theme};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct State {
@@ -58,7 +58,10 @@ impl State {
     }
 }
 
-pub fn view<'a>(state: &'a State, config: &'a Config) -> Element<'a, Message> {
+pub fn view<'a>(
+    state: &'a State,
+    config: &'a Config,
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let content = column![
         text("Reason for redaction"),
         text_input("Enter reason (optional)", &state.reason)
@@ -82,5 +85,4 @@ pub fn view<'a>(state: &'a State, config: &'a Config) -> Element<'a, Message> {
 
     widget::modal::container(content, &config.font)
         .style(theme::container::tooltip)
-        .into()
 }

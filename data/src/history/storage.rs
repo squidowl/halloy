@@ -305,6 +305,7 @@ impl Manager {
                         kind: source::server::Kind::ChangeNick,
                         nick: Some(old_nick),
                         change: Some(source::server::Change::Nick(new_nick)),
+                        ..
                     })) = &message.inner.source
                     && let Some(time) = storage.last_seen.remove(old_nick)
                     && storage
@@ -397,6 +398,7 @@ impl Manager {
         message: Message,
         clients_context: &dyn ClientsContext,
         buffers_context: &dyn BuffersContext,
+        application_is_focused: bool,
         config: &Config,
     ) {
         match message {
@@ -448,7 +450,7 @@ impl Manager {
                     clients_context,
                     &config.buffer,
                 );
-                let mark = if accepted && !older {
+                let mark = if accepted && !older && application_is_focused {
                     let at_bottom = match config.buffer.mark_as_read.on_message
                     {
                         OnMessage::Focused => {
@@ -1519,7 +1521,12 @@ fn process_appended_messages(
                 index >= appended_at
                     && buffer_config
                         .server_messages
-                        .smart(source.as_ref().map(|source| source.kind))
+                        .smart(
+                            source.as_ref().map(|source| source.kind),
+                            source
+                                .as_ref()
+                                .is_some_and(|source| source.is_ours),
+                        )
                         .is_some()
             }
             Source::Internal(source::Internal::Status(status)) => {
@@ -1630,7 +1637,12 @@ fn block_messages(
                     {
                         message.blocked = true;
                     } else if let Some(seconds) =
-                        buffer_config.server_messages.smart(source_kind)
+                        buffer_config.server_messages.smart(
+                            source_kind,
+                            source
+                                .as_ref()
+                                .is_some_and(|source| source.is_ours),
+                        )
                         && let Some(nick) = source
                             .as_ref()
                             .and_then(|source| source.nick.as_ref())

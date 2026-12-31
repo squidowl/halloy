@@ -1,11 +1,11 @@
 use std::marker::PhantomData;
 use std::slice;
 
-use iced::advanced::{self, Widget};
-use iced::{Element, Rectangle};
+use iced::advanced::{self, Widget as _, widget};
+use iced::{Element, Rectangle, Widget};
 
 pub fn decorate<'a, Message, Theme, Renderer>(
-    element: impl Into<Element<'a, Message, Theme, Renderer>>,
+    element: impl Widget<Message, Theme, Renderer> + 'a,
 ) -> Decorate<'a, Message, Theme, Renderer> {
     Decorate::new(element)
 }
@@ -34,11 +34,9 @@ pub struct Decorate<
 }
 
 impl<'a, Message, Theme, Renderer> Decorate<'a, Message, Theme, Renderer> {
-    pub fn new(
-        inner: impl Into<Element<'a, Message, Theme, Renderer>>,
-    ) -> Self {
+    pub fn new(inner: impl Widget<Message, Theme, Renderer> + 'a) -> Self {
         Self {
-            inner: inner.into(),
+            inner: inner.boxed(),
             update: (),
             layout: (),
             draw: (),
@@ -288,7 +286,7 @@ where
         renderer: &Renderer,
         limits: &iced::advanced::layout::Limits,
     ) {
-        inner.as_widget_mut().layout(tree, renderer, limits);
+        inner.layout(tree, renderer, limits);
     }
 }
 
@@ -347,9 +345,7 @@ where
         shell: &mut advanced::Shell<'_, Message>,
         viewport: &iced::Rectangle,
     ) {
-        inner
-            .as_widget_mut()
-            .update(tree, event, layout, cursor, renderer, shell, viewport);
+        inner.update(tree, event, layout, cursor, renderer, shell, viewport);
     }
 }
 
@@ -419,9 +415,7 @@ where
         cursor: iced::advanced::mouse::Cursor,
         viewport: &iced::Rectangle,
     ) {
-        inner
-            .as_widget()
-            .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        inner.draw(tree, renderer, theme, style, layout, cursor, viewport);
     }
 }
 
@@ -487,9 +481,7 @@ where
         viewport: &iced::Rectangle,
         renderer: &Renderer,
     ) -> advanced::mouse::Interaction {
-        inner
-            .as_widget()
-            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+        inner.mouse_interaction(tree, layout, cursor, viewport, renderer)
     }
 }
 
@@ -549,9 +541,7 @@ where
         renderer: &Renderer,
         operation: &mut dyn advanced::widget::Operation<()>,
     ) {
-        inner
-            .as_widget_mut()
-            .operate(tree, layout, viewport, renderer, operation);
+        inner.operate(tree, layout, viewport, renderer, operation);
     }
 }
 
@@ -612,14 +602,7 @@ where
         translation: iced::Vector,
         window: iced::Size,
     ) -> Vec<advanced::overlay::Element<'b, Message, Theme, Renderer>> {
-        inner.as_widget_mut().overlay(
-            tree,
-            layout,
-            renderer,
-            viewport,
-            translation,
-            window,
-        )
+        inner.overlay(tree, layout, renderer, viewport, translation, window)
     }
 }
 
@@ -665,7 +648,7 @@ impl<
     Operate,
     Overlay,
     State,
-> Widget<Message, Theme, Renderer>
+> widget::Widget<Message, Theme, Renderer>
     for Decorate<
         'a,
         Message,
@@ -691,7 +674,7 @@ where
     State: Default + 'static,
 {
     fn size(&self) -> iced::Size<iced::Length> {
-        self.inner.as_widget().size()
+        self.inner.size()
     }
 
     fn tag(&self) -> advanced::widget::tree::Tag {
@@ -841,50 +824,19 @@ impl<
     Operate,
     Overlay,
     State,
->
-    From<
-        Decorate<
-            'a,
-            Message,
-            Theme,
-            Renderer,
-            Layout,
-            Update,
-            Draw,
-            MouseInteraction,
-            Operate,
-            Overlay,
-            State,
-        >,
-    > for Element<'a, Message, Theme, Renderer>
-where
-    Message: 'a,
-    Theme: 'a,
-    Renderer: advanced::Renderer + 'a,
-    Layout: self::Layout<'a, Message, Theme, Renderer, State> + 'a,
-    Update: self::Update<'a, Message, Theme, Renderer, State> + 'a,
-    Draw: self::Draw<'a, Message, Theme, Renderer, State> + 'a,
-    MouseInteraction:
-        self::MouseInteraction<'a, Message, Theme, Renderer, State> + 'a,
-    Operate: self::Operate<'a, Message, Theme, Renderer, State> + 'a,
-    Overlay: self::Overlay<'a, Message, Theme, Renderer, State> + 'a,
-    State: Default + 'static,
+> widget::Meta
+    for Decorate<
+        'a,
+        Message,
+        Theme,
+        Renderer,
+        Layout,
+        Update,
+        Draw,
+        MouseInteraction,
+        Operate,
+        Overlay,
+        State,
+    >
 {
-    fn from(
-        wrap: Decorate<
-            'a,
-            Message,
-            Theme,
-            Renderer,
-            Layout,
-            Update,
-            Draw,
-            MouseInteraction,
-            Operate,
-            Overlay,
-            State,
-        >,
-    ) -> Self {
-        Element::new(wrap)
-    }
 }

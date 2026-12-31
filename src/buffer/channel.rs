@@ -9,13 +9,13 @@ use data::server::Server;
 use data::target::{self, Target};
 use data::user::{ChannelUsers, Nick};
 use data::{Config, Image, Preview, User, message};
-use iced::widget::{column, container, row, stack};
-use iced::{Length, Size, Task, padding};
+use iced::widget::{Space, column, container, row, stack};
+use iced::{Length, Size, Task, Widget, padding};
 
 use super::message_view::{ChannelQueryLayout, TargetInfo};
 use super::{context_menu, input_view, message_focus, scroll_view, typing};
 use crate::Theme;
-use crate::widget::Element;
+use crate::widget::{Element, Renderer};
 
 mod topic;
 
@@ -72,7 +72,7 @@ pub fn view<'a>(
     is_focused_pane: bool,
     is_focused_window: bool,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let server = &state.server;
     let connected = matches!(clients.status(server), client::Status::Connected);
     let can_send_reactions = clients.get_server_can_send_reactions(server);
@@ -206,7 +206,7 @@ pub fn view<'a>(
         previews.collection(),
         channels_context,
     )
-    .unwrap_or_else(|| column![].into());
+    .unwrap_or_else(|| Space::new().boxed());
 
     let show_text_input = match config.buffer.text_input.visibility {
         data::config::buffer::text_input::Visibility::Focused => {
@@ -270,24 +270,21 @@ pub fn view<'a>(
                 .height(Length::Fill)
                 .padding(padding::left(2))
                 .align_y(iced::alignment::Vertical::Bottom)
-                .into();
+                .boxed();
 
             column![
                 stack![content, typing_overlay].height(Length::Fill),
                 text_input
             ]
             .height(Length::Fill)
-            .into()
+            .boxed()
         } else {
             column![stack![content].height(Length::Fill), text_input]
                 .height(Length::Fill)
-                .into()
+                .boxed()
         };
 
-    container(body)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    container(body).width(Length::Fill).height(Length::Fill)
 }
 
 #[derive(Debug, Clone)]
@@ -767,7 +764,8 @@ fn topic<'a>(
             previews,
             channels_context,
         )
-        .map(Message::Topic),
+        .map(Message::Topic)
+        .boxed(),
     )
 }
 
@@ -775,12 +773,12 @@ mod nick_list {
     use context_menu::Message;
     use data::user::ChannelUsers;
     use data::{Config, Server, User, isupport, metadata, target};
-    use iced::Length;
     use iced::widget::{Scrollable, scrollable};
+    use iced::{Length, Widget};
 
     use crate::buffer::context_menu;
     use crate::widget::user_display::UserDisplay;
-    use crate::widget::{Column, Element};
+    use crate::widget::{Column, Renderer};
     use crate::{Theme, theme};
 
     pub fn view<'a>(
@@ -793,7 +791,7 @@ mod nick_list {
         our_user: Option<&'a User>,
         config: &'a Config,
         theme: &'a Theme,
-    ) -> Element<'a, Message> {
+    ) -> impl Widget<Message, Theme, Renderer> + 'a {
         let nicklist_config = &config.buffer.channel.nicklist;
 
         let mut max_width = 0.0_f32;
@@ -871,6 +869,5 @@ mod nick_list {
                 theme::scrollable::primary
             })
             .smooth_scroll(config.runtime.smooth_scrolling)
-            .into()
     }
 }

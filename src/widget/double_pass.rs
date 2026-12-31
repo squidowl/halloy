@@ -3,25 +3,23 @@
 //! Layout from first pass is used as the limits for the second pass
 
 use iced::advanced::{self, layout, widget};
-use iced::{Element, Size};
+use iced::{Element, Size, Widget};
 
 use super::decorate;
 
 /// Layout from first pass is used as the limits for the second pass
 pub fn double_pass<'a, Message, Theme, Renderer>(
-    first_pass: impl Into<Element<'a, Message, Theme, Renderer>>,
-    second_pass: impl Into<Element<'a, Message, Theme, Renderer>>,
-) -> Element<'a, Message, Theme, Renderer>
+    first_pass: impl Widget<Message, Theme, Renderer> + 'a,
+    second_pass: impl Widget<Message, Theme, Renderer> + 'a,
+) -> impl Widget<Message, Theme, Renderer> + 'a
 where
     Message: 'a,
     Theme: 'a,
     Renderer: advanced::Renderer + 'a,
 {
-    decorate(second_pass)
-        .layout(Layout {
-            first_pass: first_pass.into(),
-        })
-        .into()
+    decorate(second_pass).layout(Layout {
+        first_pass: first_pass.boxed(),
+    })
 }
 
 struct Layout<'a, Message, Theme, Renderer> {
@@ -45,9 +43,14 @@ where
         limits: &iced::advanced::layout::Limits,
     ) {
         let mut first_pass_tree = widget::Tree::new(&self.first_pass);
-        let first_pass = self.first_pass.as_widget_mut();
-        first_pass.diff(&mut first_pass_tree);
-        first_pass.layout(&mut first_pass_tree, renderer, limits);
+        let first_pass = &mut self.first_pass;
+        widget::Widget::diff(first_pass, &mut first_pass_tree);
+        widget::Widget::layout(
+            first_pass,
+            &mut first_pass_tree,
+            renderer,
+            limits,
+        );
         let size = first_pass_tree.size;
 
         let new_limits = layout::Limits::new(
@@ -58,9 +61,7 @@ where
                 .expand(Size::new(horizontal_expansion(), 1.0)),
         );
 
-        second_pass
-            .as_widget_mut()
-            .layout(tree, renderer, &new_limits);
+        widget::Widget::layout(second_pass, tree, renderer, &new_limits);
     }
 }
 

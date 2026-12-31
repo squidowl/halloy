@@ -2,12 +2,17 @@ use data::appearance::theme::{nickname_alpha, nickname_color};
 use data::config::buffer;
 use data::message;
 use data::message::source::server::{Kind, StandardReply};
+use iced::Color;
 use iced::widget::text::{Catalog, Style, StyleFn};
 
 use super::Theme;
 
 impl Catalog for Theme {
     type Class<'a> = StyleFn<'a, Self>;
+
+    fn selection(&self) -> Color {
+        self.styles().buffer.selection
+    }
 
     fn default<'a>() -> Self::Class<'a> {
         Box::new(none)
@@ -19,30 +24,37 @@ impl Catalog for Theme {
 }
 
 pub fn none(_theme: &Theme) -> Style {
-    Style { color: None }
+    Style {
+        color: None,
+        selection: None,
+    }
 }
 
 pub fn primary(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().text.primary.color),
+        selection: None,
     }
 }
 
 pub fn secondary(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().text.secondary.color),
+        selection: None,
     }
 }
 
 pub fn tertiary(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().text.tertiary.color),
+        selection: None,
     }
 }
 
 pub fn error(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().text.error.color),
+        selection: None,
     }
 }
 
@@ -54,66 +66,77 @@ pub fn warning(theme: &Theme) -> Style {
             .warning
             .color
             .or_else(|| Some(theme.styles().text.error.color)),
+        selection: None,
     }
 }
 
 pub fn success(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().text.success.color),
+        selection: None,
     }
 }
 
 pub fn action(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().buffer.action.color),
+        selection: None,
     }
 }
 
 pub fn timestamp(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().buffer.timestamp.color),
+        selection: None,
     }
 }
 
 pub fn topic(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().buffer.topic.color),
+        selection: None,
     }
 }
 
 pub fn buffer_title_bar(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().buffer.topic.color),
+        selection: None,
     }
 }
 
 pub fn unread_indicator(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().general.unread_indicator),
+        selection: None,
     }
 }
 
 pub fn highlight_indicator(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().general.highlight_indicator_or_fallback()),
+        selection: None,
     }
 }
 
 pub fn backlog(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().backlog_rule_text_or_fallback()),
+        selection: None,
     }
 }
 
 pub fn date_separator(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().date_rule_text_or_fallback()),
+        selection: None,
     }
 }
 
 pub fn url(theme: &Theme) -> Style {
     Style {
         color: Some(theme.styles().buffer.url.color),
+        selection: None,
     }
 }
 
@@ -142,7 +165,10 @@ pub fn nickname(
         nickname_alpha(base, is_away, background)
     };
 
-    Style { color: Some(color) }
+    Style {
+        color: Some(color),
+        selection: None,
+    }
 }
 
 pub fn server(
@@ -182,5 +208,8 @@ pub fn server(
         })
         .or(Some(styles.default.color));
 
-    Style { color }
+    Style {
+        color,
+        selection: None,
+    }
 }

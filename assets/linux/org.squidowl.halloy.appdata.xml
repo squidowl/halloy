@@ -28,8 +28,8 @@
     </screenshots>
     <developer_name>The Squidowl Development Team</developer_name>
     <releases>
-        <release version="2026.10" date="2026-11-03">
-            <url type="details">https://github.com/squidowl/halloy/releases/tag/2026.10</url>
+        <release version="2026.10.1" date="2026-12-05">
+            <url type="details">https://github.com/squidowl/halloy/releases/tag/2026.10.1</url>
         </release>
     </releases>
 </component>

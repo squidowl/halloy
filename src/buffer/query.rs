@@ -9,12 +9,12 @@ use data::target::{self, Target};
 use data::user::Nick;
 use data::{Config, Image, Preview, Server, User, message};
 use iced::widget::{column, container, stack};
-use iced::{Length, Size, Task, padding};
+use iced::{Length, Size, Task, Widget, padding};
 
 use super::message_view::{ChannelQueryLayout, TargetInfo};
 use super::{context_menu, input_view, message_focus, scroll_view, typing};
 use crate::Theme;
-use crate::widget::Element;
+use crate::widget::{Element, Renderer};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -65,7 +65,7 @@ pub fn view<'a>(
     is_focused_pane: bool,
     is_focused_window: bool,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let server = &state.server;
     let connected = matches!(clients.status(server), client::Status::Connected);
     let can_send_reactions = clients.get_server_can_send_reactions(server);
@@ -195,24 +195,21 @@ pub fn view<'a>(
                 .height(Length::Fill)
                 .padding(padding::left(2))
                 .align_y(iced::alignment::Vertical::Bottom)
-                .into();
+                .boxed();
 
             column![
                 stack![content, typing_overlay].height(Length::Fill),
                 text_input
             ]
             .height(Length::Fill)
-            .into()
+            .boxed()
         } else {
             column![stack![content].height(Length::Fill), text_input]
                 .height(Length::Fill)
-                .into()
+                .boxed()
         };
 
-    container(body)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    container(body).width(Length::Fill).height(Length::Fill)
 }
 
 #[derive(Debug, Clone)]

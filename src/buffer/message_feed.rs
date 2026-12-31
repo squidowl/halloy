@@ -7,13 +7,13 @@ use data::message::{self, Temporal};
 use data::target::{self, Target};
 use data::{Config, Image, Preview, Server, User, client, metadata, preview};
 use iced::widget::{container, row, span};
-use iced::{Color, Length, Size, Task};
+use iced::{Color, Length, Size, Task, Widget};
 
 use super::context_menu::{self, Context, UrlContext, UserContext};
 use super::scroll_view;
 use crate::widget::user_display::UserDisplay;
 use crate::widget::{
-    Element, message_content, selectable_rich_text, selectable_text,
+    Element, Renderer, message_content, selectable_rich_text, selectable_text,
 };
 use crate::{Theme, font, theme};
 
@@ -64,7 +64,7 @@ pub fn view<'a>(
     config: &'a Config,
     theme: &'a Theme,
     channels_context: &'a dyn context_menu::ChannelsContext,
-) -> Element<'a, Message> {
+) -> impl Widget<Message, Theme, Renderer> + 'a {
     let layout = move |message: &'a data::MessageDisplay, _, _, _| {
         let (message::Target::Highlights {
             server,
@@ -126,7 +126,7 @@ pub fn view<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(8)
-        .into()
+        .boxed()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -193,7 +193,9 @@ pub fn message_row<'a>(
                     )),
                 span(" "),
             ])
-            .on_link(scroll_view::Message::Link)
+            .on_link(|link, click| {
+                click.is_primary().then(|| scroll_view::Message::Link(link))
+            })
             .context_menu(
                 move |link| {
                     context_menu::Entry::link_list(
@@ -224,6 +226,7 @@ pub fn message_row<'a>(
                             false,
                         )
                         .map(scroll_view::Message::ContextMenu)
+                        .boxed()
                 },
             );
 
@@ -359,10 +362,12 @@ pub fn message_row<'a>(
                     entry
                         .view(context, length, config, theme, false)
                         .map(scroll_view::Message::ContextMenu)
+                        .boxed()
                 },
                 None,
                 config,
                 None,
+                Some(config.buffer.nickname.exclude_set(casemapping)),
             );
 
             Some(
@@ -374,7 +379,7 @@ pub fn message_row<'a>(
                     selectable_text(" "),
                     text,
                 ])
-                .into(),
+                .boxed(),
             )
         }
         message::Source::Action(_) => {
@@ -399,7 +404,9 @@ pub fn message_row<'a>(
                 ),
                 span(" "),
             ])
-            .on_link(scroll_view::Message::Link);
+            .on_link(|link, click| {
+                click.is_primary().then(|| scroll_view::Message::Link(link))
+            });
 
             let chantypes = clients.get_server_chantypes_or_default(server);
             let casemapping = clients.get_server_casemapping_or_default(server);
@@ -420,6 +427,7 @@ pub fn message_row<'a>(
                 Option::<fn(Color) -> Color>::None,
                 None,
                 config,
+                Some(config.buffer.nickname.exclude_set(casemapping)),
             );
 
             Some(
@@ -429,7 +437,7 @@ pub fn message_row<'a>(
                     channel_text,
                     text
                 ])
-                .into(),
+                .boxed(),
             )
         }
         _ => None,

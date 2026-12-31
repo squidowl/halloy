@@ -1,14 +1,16 @@
 use std::borrow::Cow;
 
+use iced::Widget;
 use iced::widget::text::LineHeight;
 pub use iced::widget::tooltip::Position;
 use iced::widget::{container, text};
 
 use super::Element;
+use crate::widget::Renderer;
 use crate::{Theme, font, theme};
 
 pub fn tooltip<'a, Message: 'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
     tooltip: Option<impl Into<Cow<'a, str>>>,
     position: Position,
     theme: &'a Theme,
@@ -26,11 +28,11 @@ pub fn tooltip<'a, Message: 'a>(
             )
             .style(theme::container::tooltip)
             .padding(8),
-            position,
         )
+        .position(position)
         .delay(iced::time::Duration::ZERO)
-        .smart_placement(true)
-        .into(),
-        None => content.into(),
+        .snap_within_viewport(true)
+        .boxed(),
+        None => content.boxed(),
     }
 }

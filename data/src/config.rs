@@ -763,11 +763,12 @@ impl Config {
         }
 
         // Generate a unique nick
-        let rand_nick = random_nickname();
+        let (rand_nick, rand_alt_nicks) = random_nicknames();
 
         // Replace placeholder nick with unique nick
-        let config_string =
-            CONFIG_TEMPLATE.replace("__NICKNAME__", rand_nick.as_str());
+        let config_string = CONFIG_TEMPLATE
+            .replace("__NICKNAME__", rand_nick.as_str())
+            .replace("__ALT_NICKS__", &rand_alt_nicks.join("\", \""));
         let config_bytes = config_string.as_bytes();
 
         // Create configuration path.
@@ -846,9 +847,15 @@ pub fn check_sensitive_file_permissions(
 ) {
 }
 
-pub fn random_nickname() -> String {
+pub fn random_nicknames() -> (String, Vec<String>) {
     let mut rng = ChaCha8Rng::from_rng(&mut rand::rng());
-    random_nickname_with_seed(&mut rng)
+    (
+        random_nickname_with_seed(&mut rng),
+        vec![
+            random_nickname_with_seed(&mut rng),
+            random_nickname_with_seed(&mut rng),
+        ],
+    )
 }
 
 pub fn random_nickname_with_seed<R: Rng>(rng: &mut R) -> String {
