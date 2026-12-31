@@ -509,9 +509,13 @@ pub fn view<'a>(
             )
         });
 
-    let maybe_reply_bar = state.reply_preview.as_ref().map(|reply_preview| {
-        reply_bar(reply_preview, channel_users, registry, config, theme)
-    });
+    let maybe_reply_bar = state.draft_reply.is_some().then_some(reply_bar(
+        state.reply_preview.as_ref(),
+        channel_users,
+        registry,
+        config,
+        theme,
+    ));
 
     let joined = channel.is_none_or(|(_, channel_state)| {
         channel_state == client::ChannelState::Joined
@@ -649,7 +653,7 @@ fn maybe_our_user<'a>(
     .into_iter()
 }
 fn reply_bar<'a>(
-    reply_preview: &'a message::ReplyPreview,
+    reply_preview: Option<&'a message::ReplyPreview>,
     channel_users: Option<&'a ChannelUsers>,
     registry: &'a dyn metadata::Registry,
     config: &'a Config,
@@ -658,7 +662,7 @@ fn reply_bar<'a>(
     let font_size = config.font.size.map_or(theme::TEXT_SIZE, f32::from) * 0.85;
 
     let reply_preview = reply_preview_content(
-        Some(reply_preview),
+        reply_preview,
         false,
         false,
         font_size,
