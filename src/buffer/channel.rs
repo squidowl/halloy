@@ -236,6 +236,7 @@ pub fn view<'a>(
             &state.input_view,
             our_user.or(our_nick_user.as_ref()),
             Some((channel, channel_state)),
+            input_view::mentions::Context::new(&state.buffer, clients, config),
             users,
             &state.server,
             registry,

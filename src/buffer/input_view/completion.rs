@@ -274,6 +274,18 @@ impl Completion {
         }
     }
 
+    pub fn picker_shown(&self, config: &Config) -> bool {
+        matches!(self.emojis, Emojis::Selecting { .. })
+            || self.words.is_shown()
+            || match self.commands {
+                Commands::Idle => false,
+                Commands::Selecting { .. } => true,
+                Commands::Selected { .. } => {
+                    config.buffer.commands.show_description
+                }
+            }
+    }
+
     pub fn close_picker(&mut self) -> bool {
         // Close pickers in from top to bottom, as shown in `view`.
         if matches!(self.emojis, Emojis::Selecting { .. }) {
@@ -324,26 +336,11 @@ impl Entry {
                 next,
                 append_suffix,
             } => {
-                let autocomplete = &config.buffer.text_input.autocomplete;
-                let is_channel = next.starts_with(chantypes);
-
                 // If next is not the original prompt, then append the
                 // configured suffix
-                let suffix = if *append_suffix {
-                    if input.trim_end().find(' ').is_none_or(|space_position| {
-                        cursor_position <= space_position
-                    }) && !is_channel
-                    {
-                        // If completed at the beginning of the input line and
-                        // not a channel.
-                        Some(autocomplete.completion_suffixes[0].as_str())
-                    } else {
-                        // Otherwise, use second suffix.
-                        Some(autocomplete.completion_suffixes[1].as_str())
-                    }
-                } else {
-                    None
-                };
+                let suffix = append_suffix.then(|| {
+                    word_suffix(input, cursor_position, next, chantypes, config)
+                });
 
                 replace_word_with_text(input, cursor_position, next, suffix)
             }
@@ -368,6 +365,85 @@ impl Entry {
             }
         }
     }
+}
+
+fn word_suffix<'a>(
+    input: &str,
+    cursor_position: usize,
+    next: &str,
+    chantypes: &[char],
+    config: &'a Config,
+) -> &'a str {
+    let autocomplete = &config.buffer.text_input.autocomplete;
+    let is_channel = next.starts_with(chantypes);
+
+    if input
+        .trim_end()
+        .find(' ')
+        .is_none_or(|space_position| cursor_position <= space_position)
+        && !is_channel
+    {
+        // If completed at the beginning of the input line and
+        // not a channel.
+        &autocomplete.completion_suffixes[0]
+    } else {
+        // Otherwise, use second suffix.
+        &autocomplete.completion_suffixes[1]
+    }
+}
+
+/// completes `@nick` followed by a typed space like tab would, when `nick`
+/// matches a user exactly
+pub fn complete_typed_mention(
+    input: &str,
+    cursor_position: usize,
+    casemapping: isupport::CaseMap,
+    users: Option<&ChannelUsers>,
+    filters: FilterChain,
+    current_channel: Option<&target::Channel>,
+    server: &Server,
+    chantypes: &[char],
+    config: &Config,
+) -> Option<(Nick, Vec<text_editor::Action>)> {
+    let autocomplete = &config.buffer.text_input.autocomplete;
+
+    let before = input.get(..cursor_position)?.strip_suffix(' ')?;
+    let word = before.rsplit(' ').next()?;
+    let typed = word.strip_prefix('@').filter(|typed| !typed.is_empty())?;
+    let normalized = casemapping.normalize(typed);
+
+    let user = users.into_iter().flatten().find(|user| {
+        user.as_normalized_str() == normalized
+            && (autocomplete.include_ignored
+                || !filters.filter_user(user, current_channel, server))
+    })?;
+    let nick = user.nickname();
+
+    let mut text = nick.to_string();
+    text.push_str(word_suffix(
+        input,
+        before.len(),
+        nick.as_str(),
+        chantypes,
+        config,
+    ));
+    if !text.ends_with(char::is_whitespace) {
+        text.push(' ');
+    }
+
+    let typed_graphemes =
+        UnicodeSegmentation::graphemes(word, true).count() + 1;
+
+    let actions = iter::repeat_n(
+        text_editor::Action::Select(text_editor::Motion::Left),
+        typed_graphemes,
+    )
+    .chain(iter::once(text_editor::Action::Edit(
+        text_editor::Edit::Paste(std::sync::Arc::new(text)),
+    )))
+    .collect();
+
+    Some((nick.clone(), actions))
 }
 
 fn topic_completion(
@@ -2088,13 +2164,30 @@ enum Words {
 }
 
 impl Words {
-    fn set_selecting(&mut self, prompt: String, filtered: Vec<String>) {
+    fn is_shown(&self) -> bool {
+        matches!(
+            self,
+            Self::Selecting {
+                prompt,
+                show_picker: true,
+                filtered,
+                ..
+            } if filtered.len() > 1 || prompt.starts_with('@')
+        )
+    }
+
+    fn set_selecting(
+        &mut self,
+        prompt: String,
+        filtered: Vec<String>,
+        show_picker: bool,
+    ) {
         if filtered.is_empty() {
             *self = Self::Idle;
         } else {
             *self = Self::Selecting {
                 prompt,
-                show_picker: false,
+                show_picker,
                 highlighted: None,
                 filtered,
             };
@@ -2154,12 +2247,22 @@ impl Words {
     ) {
         let autocomplete = &config.buffer.text_input.autocomplete;
 
-        let Some(word) = get_word(input, cursor_position) else {
+        let Some(word_bounds) = get_word_bounds(input, cursor_position) else {
             *self = Self::default();
             return;
         };
 
-        let nick = casemapping.normalize(word);
+        let Some(word) = input.get(*word_bounds.start()..*word_bounds.end())
+        else {
+            *self = Self::default();
+            return;
+        };
+
+        let triggered_prefix = word
+            .strip_prefix('@')
+            .filter(|_| *word_bounds.end() == cursor_position);
+
+        let nick = casemapping.normalize(triggered_prefix.unwrap_or(word));
 
         let filtered = users
             .into_iter()
@@ -2227,7 +2330,11 @@ impl Words {
             .map(|user| user.nickname().to_string())
             .collect();
 
-        self.set_selecting(word.to_string(), filtered);
+        self.set_selecting(
+            word.to_string(),
+            filtered,
+            triggered_prefix.is_some(),
+        );
     }
 
     fn process_channels<'a>(
@@ -2284,7 +2391,7 @@ impl Words {
                 .map(ToString::to_string)
                 .collect();
 
-            self.set_selecting(input_channel.to_string(), filtered);
+            self.set_selecting(input_channel.to_string(), filtered, false);
 
             matches!(self, Self::Selecting { .. })
         } else {
@@ -2302,6 +2409,19 @@ impl Words {
         {
             if filtered.is_empty() {
                 return None;
+            }
+
+            if prompt.starts_with('@')
+                && let [nick] = filtered.as_slice()
+            {
+                let next = nick.clone();
+
+                *self = Self::Selected;
+
+                return Some(Entry::Word {
+                    next,
+                    append_suffix: true,
+                });
             }
 
             *show_picker = true;
@@ -2412,11 +2532,10 @@ impl Words {
         match self {
             Self::Idle | Self::Selected { .. } => None,
             Self::Selecting {
-                show_picker: true,
                 highlighted,
                 filtered,
                 ..
-            } if filtered.len() > 1 => {
+            } if self.is_shown() => {
                 let skip = {
                     let index = if let Some(index) = highlighted {
                         *index

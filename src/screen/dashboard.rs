@@ -549,7 +549,7 @@ impl Dashboard {
                                                     Some(reason.clone())
                                                 },
                                             },
-                                            None,
+                                            message::ClientTags::default(),
                                             None,
                                             TokenPriority::User,
                                         );
@@ -687,7 +687,7 @@ impl Dashboard {
                                         .default_reason
                                         .clone(),
                                 ),
-                                None,
+                                message::ClientTags::default(),
                                 None,
                                 TokenPriority::User,
                             );
@@ -1502,14 +1502,8 @@ impl Dashboard {
                                 None,
                             );
                         }
-                        if state.buffer.close_picker() {
-                            return (Task::none(), None);
-                        // We only want to call clear_draft_reply if
-                        // close_picker does not return true.
-                        } else if state
-                            .buffer
-                            .clear_draft_reply(storage, config)
-                        {
+
+                        if state.buffer.escape(clients, storage, config) {
                             return (Task::none(), None);
                         }
                     }
@@ -2195,7 +2189,7 @@ impl Dashboard {
                                 Some(mode),
                                 Some(vec![nick.to_string()]),
                             ),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::User,
                         );
@@ -2211,7 +2205,7 @@ impl Dashboard {
                         clients.send_from_buffer(
                             &buffer,
                             command::Irc::Whois(None, nick.to_string()),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::User,
                         );
@@ -2227,7 +2221,7 @@ impl Dashboard {
                         clients.send_from_buffer(
                             &buffer,
                             command::Irc::Whowas(nick.to_string(), None),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::User,
                         );
@@ -2270,9 +2264,7 @@ impl Dashboard {
                     buffer::context_menu::Event::InsertNickname(nick) => {
                         if let Some((_, _, pane)) = self.get_focused_mut() {
                             pane.buffer.insert_user_to_input(
-                                nick,
-                                storage,
-                                &config.buffer.text_input.autocomplete,
+                                nick, clients, storage, config,
                             );
                         }
 
@@ -2315,7 +2307,7 @@ impl Dashboard {
                                 nick.to_string(),
                                 params,
                             ),
-                            None,
+                            message::ClientTags::default(),
                             None,
                             TokenPriority::High,
                         );
@@ -2991,6 +2983,7 @@ impl Dashboard {
             Copy => {
                 if let Some((window, pane, state)) = self.get_focused()
                     && state.buffer.in_focus_mode()
+                    && !state.buffer.in_control_focus()
                     && let Some(msg) = state.buffer.focus_action_message(
                         buffer::FocusAction::CopyText,
                         clients,
@@ -3049,7 +3042,20 @@ impl Dashboard {
                     return Task::none();
                 };
 
+                let in_control = state.buffer.in_control_focus();
+
                 let msg = match command {
+                    FocusCommand::Activate | FocusCommand::ActivateAlt
+                        if in_control =>
+                    {
+                        state.buffer.activate_control_message()
+                    }
+                    FocusCommand::Redact if in_control => {
+                        state.buffer.remove_control_message()
+                    }
+                    FocusCommand::Reply | FocusCommand::React if in_control => {
+                        None
+                    }
                     FocusCommand::Up
                     | FocusCommand::Down
                     | FocusCommand::Left
@@ -3767,7 +3773,7 @@ impl Dashboard {
                                     .clone()
                             }),
                         ),
-                        None,
+                        message::ClientTags::default(),
                         None,
                         TokenPriority::High,
                     );

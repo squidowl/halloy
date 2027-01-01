@@ -189,6 +189,10 @@ struct StoredMessage {
     redaction: Option<redaction::Redaction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reply_to: Option<message::Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    mentions: Vec<user::Nick>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    mentions_us: bool,
 }
 
 #[derive(Deserialize)]
@@ -1465,6 +1469,8 @@ impl Write<'_> {
             rerouted_from: message.rerouted_from.clone(),
             redaction: message.redaction.clone(),
             reply_to: message.reply_to.clone(),
+            mentions: message.mentions.clone(),
+            mentions_us: message.mentions_us,
         };
         self.serialization_buffer.clear();
         serde_json::to_writer(&mut self.serialization_buffer, &body)?;
@@ -1730,6 +1736,8 @@ fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<message::Message> {
         rerouted_from: body.rerouted_from,
         redaction: body.redaction,
         reply_to: body.reply_to,
+        mentions: body.mentions,
+        mentions_us: body.mentions_us,
     })
 }
 
@@ -1784,6 +1792,8 @@ mod tests {
             reactions: vec![],
             relayed_by: None,
             rerouted_from: None,
+            mentions: vec![],
+            mentions_us: false,
             redaction: None,
             reply_to: None,
         }

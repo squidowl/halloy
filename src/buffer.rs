@@ -3,7 +3,6 @@ use std::fmt;
 
 use data::buffer::{self, BuffersContext};
 pub use data::buffer::{Internal, Settings, Upstream};
-use data::config::buffer::text_input::Autocomplete;
 use data::dashboard::BufferAction;
 use data::history::filter::FilterChain;
 use data::history::{self, model, storage};
@@ -964,8 +963,9 @@ impl Buffer {
     pub fn insert_user_to_input(
         &mut self,
         nick: Nick,
+        clients: &client::Map,
         storage: &mut storage::Manager,
-        autocomplete: &Autocomplete,
+        config: &Config,
     ) {
         match self {
             Buffer::Empty
@@ -979,20 +979,23 @@ impl Buffer {
             Buffer::Server(state) => state.input_view.insert_user(
                 nick,
                 state.buffer.clone(),
+                clients,
                 storage,
-                autocomplete,
+                config,
             ),
             Buffer::Channel(state) => state.input_view.insert_user(
                 nick,
                 state.buffer.clone(),
+                clients,
                 storage,
-                autocomplete,
+                config,
             ),
             Buffer::Query(state) => state.input_view.insert_user(
                 nick,
                 state.buffer.clone(),
+                clients,
                 storage,
-                autocomplete,
+                config,
             ),
         }
     }
@@ -1217,24 +1220,10 @@ impl Buffer {
             .map(scroll_view::State::is_scrolled_to_bottom)
     }
 
-    pub fn close_picker(&mut self) -> bool {
-        match self {
-            Buffer::Empty
-            | Buffer::FileTransfers(_)
-            | Buffer::Logs(_)
-            | Buffer::Highlights(_)
-            | Buffer::ChannelDiscovery(_)
-            | Buffer::Search(_)
-            | Buffer::ChannelMonitor(_)
-            | Buffer::ConfigEditor(_) => false,
-            Buffer::Server(state) => state.input_view.close_picker(),
-            Buffer::Channel(state) => state.input_view.close_picker(),
-            Buffer::Query(state) => state.input_view.close_picker(),
-        }
-    }
-
-    pub fn clear_draft_reply(
+    /// runs the input's part of escape. true if an action was made.
+    pub fn escape(
         &mut self,
+        clients: &client::Map,
         storage: &mut storage::Manager,
         config: &Config,
     ) -> bool {
@@ -1247,21 +1236,21 @@ impl Buffer {
             | Buffer::Search(_)
             | Buffer::ChannelMonitor(_)
             | Buffer::ConfigEditor(_) => false,
-            Buffer::Server(state) => state.input_view.clear_draft_reply(
-                &state.buffer,
-                storage,
-                config,
-            ),
-            Buffer::Channel(state) => state.input_view.clear_draft_reply(
-                &state.buffer,
-                storage,
-                config,
-            ),
-            Buffer::Query(state) => state.input_view.clear_draft_reply(
-                &state.buffer,
-                storage,
-                config,
-            ),
+            Buffer::Server(state) => {
+                state
+                    .input_view
+                    .escape(&state.buffer, clients, storage, config)
+            }
+            Buffer::Channel(state) => {
+                state
+                    .input_view
+                    .escape(&state.buffer, clients, storage, config)
+            }
+            Buffer::Query(state) => {
+                state
+                    .input_view
+                    .escape(&state.buffer, clients, storage, config)
+            }
         }
     }
 
@@ -1320,8 +1309,14 @@ impl Buffer {
 
     pub fn in_focus_mode(&self) -> bool {
         match self {
-            Buffer::Channel(state) => state.message_focus.is_focused(),
-            Buffer::Query(state) => state.message_focus.is_focused(),
+            Buffer::Channel(state) => {
+                state.message_focus.is_focused()
+                    || state.input_view.control_focused()
+            }
+            Buffer::Query(state) => {
+                state.message_focus.is_focused()
+                    || state.input_view.control_focused()
+            }
             _ => false,
         }
     }
@@ -1329,9 +1324,46 @@ impl Buffer {
     // Returns whether the buffer was in focus mode
     pub fn clear_focus_mode(&mut self) -> bool {
         match self {
-            Buffer::Channel(state) => state.message_focus.clear(),
-            Buffer::Query(state) => state.message_focus.clear(),
+            Buffer::Channel(state) => {
+                state.message_focus.clear()
+                    | state.input_view.clear_control_focus()
+            }
+            Buffer::Query(state) => {
+                state.message_focus.clear()
+                    | state.input_view.clear_control_focus()
+            }
             _ => false,
+        }
+    }
+
+    pub fn in_control_focus(&self) -> bool {
+        match self {
+            Buffer::Channel(state) => state.input_view.control_focused(),
+            Buffer::Query(state) => state.input_view.control_focused(),
+            _ => false,
+        }
+    }
+
+    pub fn activate_control_message(&self) -> Option<Message> {
+        self.input_view_message(input_view::Message::ActivateFocusedControl)
+    }
+
+    pub fn remove_control_message(&self) -> Option<Message> {
+        self.input_view_message(input_view::Message::RemoveFocusedControl)
+    }
+
+    fn input_view_message(
+        &self,
+        message: input_view::Message,
+    ) -> Option<Message> {
+        match self {
+            Buffer::Channel(_) => {
+                Some(Message::Channel(channel::Message::InputView(message)))
+            }
+            Buffer::Query(_) => {
+                Some(Message::Query(query::Message::InputView(message)))
+            }
+            _ => None,
         }
     }
 

@@ -175,6 +175,7 @@ pub fn view<'a>(
             &state.input_view,
             our_user.as_ref(),
             None,
+            input_view::mentions::Context::new(&state.buffer, clients, config),
             None,
             &state.server,
             registry,

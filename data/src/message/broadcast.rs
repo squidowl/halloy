@@ -197,6 +197,8 @@ impl BroadcastWithContext {
                     hidden_urls: HashSet::default(),
                     reactions: vec![],
                     rerouted_from: None,
+                    mentions: vec![],
+                    mentions_us: false,
                     redaction: None,
                 }
             })

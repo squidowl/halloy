@@ -241,6 +241,8 @@ impl Message {
             rerouted_from: self.rerouted_from.map(|target| target.convert().0),
             redaction: self.redaction,
             reply_to: self.reply_to,
+            mentions: vec![],
+            mentions_us: false,
         }
     }
 }

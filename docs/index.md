@@ -35,6 +35,7 @@ We strive to be a leading irc client with a rich IRCv3 feature set. Currently su
 - [extended-join](https://ircv3.net/specs/extensions/extended-join)
 - [invite-notify](https://ircv3.net/specs/extensions/invite-notify)
 - [labeled-response](https://ircv3.net/specs/extensions/labeled-response)
+- [mentions](https://github.com/ircv3/ircv3-specifications/pull/621) (work-in-progress)
 - [message-redaction](https://ircv3.net/specs/extensions/message-redaction)
 - [message-tags](https://ircv3.net/specs/extensions/message-tags)
 - [metadata](https://ircv3.net/specs/extensions/metadata)
