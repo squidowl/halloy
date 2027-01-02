@@ -12,6 +12,8 @@ Added:
 - Sidebar typing indicators for channels
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
+- Support for `soju.im/bouncer-networks-notify`
+- Sidebar shows the bouncer's upstream connection status for bouncer networks
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
 - New `channel_monitor` shortcut
 - `buffer.server_messages.<server_message>.self` setting tables were added to allow customization of your own server messages distinct from how everyone else's server messages are handled
@@ -52,7 +54,7 @@ Thanks:
 
 - Contributions: @auronandace, @kasper93, @furudean, @rtmongold, @ransagy
 - Bug reports: @makoConstruct, steinex, @furudean
-- Feature requests: @sebbu2, @Victorious3, @RoboDanjal, @hulleyrob, Robbler
+- Feature requests: @sebbu2, @Victorious3, @RoboDanjal, @hulleyrob, Robbler, @dimaguy
 
 # 2026.10.1 (2026-12-05)
 
