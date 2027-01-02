@@ -1030,14 +1030,14 @@ impl State {
                 status: old_status,
                 scroll,
             } => {
-                if self.scroll_to.is_some()
-                    || !accepts_scroll(
-                        self.limit,
-                        limit,
-                        has_more_older_messages,
-                        has_more_newer_messages,
-                    )
-                {
+                if self.scroll_to.is_some_and(|scroll_to| {
+                    !matches!(scroll_to.state, ScrollToState::Scrolling)
+                }) || !accepts_scroll(
+                    self.limit,
+                    limit,
+                    has_more_older_messages,
+                    has_more_newer_messages,
+                ) {
                     return (Task::none(), None);
                 }
 
