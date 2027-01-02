@@ -55,6 +55,7 @@ pub struct Buffer {
     pub mark_as_read: MarkAsRead,
     pub url: Url,
     pub line_spacing: u32,
+    pub message_layout: MessageLayout,
     pub scroll_position_on_open: ScrollPosition,
     #[serde(alias = "typing_indicator")]
     pub typing: Typing,
@@ -67,6 +68,14 @@ pub struct Buffer {
 #[serde(default)]
 pub struct Close {
     pub query: CloseQuery,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum MessageLayout {
+    #[default]
+    Traditional,
+    Bubbles,
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]

@@ -696,6 +696,8 @@ pub enum Buffer {
     BackgroundTitleBar,
     Border,
     BorderSelected,
+    Bubble,
+    BubbleSelf,
     Code,
     FocusBorder,
     FocusBackground,
@@ -728,6 +730,8 @@ impl Buffer {
             }
             Buffer::Border => Some(styles.buffer.border),
             Buffer::BorderSelected => Some(styles.buffer.border_selected),
+            Buffer::Bubble => styles.buffer.bubble,
+            Buffer::BubbleSelf => styles.buffer.bubble_self,
             Buffer::Code => Some(styles.buffer.code.color),
             Buffer::FocusBorder => {
                 Some(styles.buffer.focus_border_or_fallback())
@@ -763,6 +767,8 @@ impl Buffer {
             Buffer::BackgroundTitleBar => None,
             Buffer::Border => None,
             Buffer::BorderSelected => None,
+            Buffer::Bubble => None,
+            Buffer::BubbleSelf => None,
             Buffer::Code => Some(styles.buffer.code.font_style),
             Buffer::FocusBorder => None,
             Buffer::FocusBackground => None,
@@ -823,6 +829,14 @@ impl Buffer {
                 if let Some(color) = color {
                     styles.border_selected = color;
                 }
+            }
+            // Assigned directly so the editor can clear a value back to
+            // the derived fallback tint.
+            Buffer::Bubble => {
+                styles.bubble = color;
+            }
+            Buffer::BubbleSelf => {
+                styles.bubble_self = color;
             }
             Buffer::Code => {
                 if let Some(color) = color {

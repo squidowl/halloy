@@ -247,6 +247,10 @@ pub struct Buffer {
     pub focus_border: Option<Color>,
     #[serde(with = "color_serde_maybe")]
     pub focus_background: Option<Color>,
+    #[serde(with = "color_serde_maybe")]
+    pub bubble: Option<Color>,
+    #[serde(with = "color_serde_maybe")]
+    pub bubble_self: Option<Color>,
 }
 
 impl Default for Buffer {
@@ -274,6 +278,8 @@ impl Default for Buffer {
             date_rule_text: None,
             focus_border: None,
             focus_background: None,
+            bubble: None,
+            bubble_self: None,
         }
     }
 }
@@ -988,6 +994,8 @@ mod binary {
         BufferFocusBackground = 61,
         BufferSelfMessage = 62,
         BufferServerMessagesInvite = 63,
+        BufferBubble = 64,
+        BufferBubbleSelf = 65,
     }
 
     impl Tag {
@@ -1121,6 +1129,8 @@ mod binary {
                 }
                 Tag::BufferFocusBorder => styles.buffer.focus_border?,
                 Tag::BufferFocusBackground => styles.buffer.focus_background?,
+                Tag::BufferBubble => styles.buffer.bubble?,
+                Tag::BufferBubbleSelf => styles.buffer.bubble_self?,
             };
 
             Some(color.into_rgba8())
@@ -1288,6 +1298,12 @@ mod binary {
                 }
                 Tag::BufferFocusBackground => {
                     styles.buffer.focus_background = Some(color);
+                }
+                Tag::BufferBubble => {
+                    styles.buffer.bubble = Some(color);
+                }
+                Tag::BufferBubbleSelf => {
+                    styles.buffer.bubble_self = Some(color);
                 }
             }
         }

@@ -13,6 +13,8 @@ Added:
 - Ctrl+Click (Cmd+Click on macOS), Shift+Click, or middle-click opens an embedded image or a URL in browser
 - `servers.<name>.confirm_message_delivery.failed_after` can be set to configure the length of time before a sent message is presumed to have failed to be delivered
 - `buffer.nickname.exclude_from_detection` to prevent configured nicknames from being detected and linked in user message text, including existing history
+- `buffer.message_layout` can be set to `"bubbles"` to show user messages as chat bubbles, with your own messages on the right
+- `bubble` and `bubble_self` theme keys to customize the bubble colors (with sensible defaults for the built-in themes)
 - New `channel_monitor` shortcut
 - `buffer.server_messages.<server_message>.self` setting tables were added to allow customization of your own server messages distinct from how everyone else's server messages are handled
 - `buffer.server_messages.condense.format_self` setting added to allow customizing the format of your own server messages in condensed messages distinct from how everyone else's server messages are formatted
