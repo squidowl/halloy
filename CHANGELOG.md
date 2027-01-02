@@ -30,6 +30,7 @@ Fixed:
 - When `mark_as_read.on_message` is `"focused-buffer"` or `"open-buffers"` messages will only be marked as read when Halloy is focused/active
 - When reloading the configuration file, a changed `nickname` will trigger a nickname change in the corresponding active connection
 - Double-clicking empty titlebar space on macOS now zooms or minimizes the window based on system settings
+- Uncommon issue where scroll-to-backlog would scroll a buffer to the bottom, but the buffer would not be registered as scrolled to bottom (preventing mark-as-read that relies on knowing the buffer is scrolled to the bottom)
 
 Changed:
 
