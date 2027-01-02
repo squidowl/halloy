@@ -5243,6 +5243,8 @@ mod tests {
             ":irc.example.com 368 our_nick #chan :End of channel ban list\r\n",
             ":irc.example.com 348 our_nick #chan *!*@ok.example dan 1700000000\r\n",
             ":irc.example.com 349 our_nick #chan :End of channel exception list\r\n",
+            ":irc.example.com 346 our_nick #chan *!*@inv.example dan 1700000000\r\n",
+            ":irc.example.com 347 our_nick #chan :End of channel invite list\r\n",
             ":irc.example.com 728 our_nick #chan q *!*@bad.example dan 1700000000\r\n",
             ":irc.example.com 729 our_nick #chan q :End of channel quiet list\r\n",
         ] {
