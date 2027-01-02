@@ -16,6 +16,7 @@ Added:
 - New `channel_monitor` shortcut
 - `buffer.server_messages.<server_message>.self` setting tables were added to allow customization of your own server messages distinct from how everyone else's server messages are handled
 - `buffer.server_messages.condense.format_self` setting added to allow customizing the format of your own server messages in condensed messages distinct from how everyone else's server messages are formatted
+- Added a macOS Window menu for native window tiling (Fill, Center, Move & Resize)
 
 Fixed:
 
@@ -28,6 +29,7 @@ Fixed:
 - Chat history requests refused by the server no longer stay pending
 - When `mark_as_read.on_message` is `"focused-buffer"` or `"open-buffers"` messages will only be marked as read when Halloy is focused/active
 - When reloading the configuration file, a changed `nickname` will trigger a nickname change in the corresponding active connection
+- Double-clicking empty titlebar space on macOS now zooms or minimizes the window based on system settings
 
 Changed:
 

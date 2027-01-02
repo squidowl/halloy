@@ -1404,6 +1404,9 @@ impl Halloy {
                         }
                         window::Event::Opened { position, size } => {
                             self.main_window.opened(position, size);
+
+                            #[cfg(target_os = "macos")]
+                            window::macos::setup();
                         }
                         window::Event::CloseRequested => {
                             return self.exit();
