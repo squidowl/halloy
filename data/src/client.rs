@@ -4012,6 +4012,29 @@ impl Client {
 
                 return Ok(vec![]);
             }
+            // Channel mode list replies are always shown in their channel's
+            // buffer, not in the buffer of the request that triggered them
+            // (only the first reply would carry the label context).
+            Command::Numeric(
+                RPL_BANLIST | RPL_ENDOFBANLIST | RPL_EXCEPTLIST
+                | RPL_ENDOFEXCEPTLIST | RPL_INVEXLIST | RPL_ENDOFINVEXLIST,
+                _,
+            ) => {
+                return Ok(self
+                    .process_message(message, storage, buffers_context, config)
+                    .into_iter()
+                    .map(Event::Message)
+                    .collect());
+            }
+            Command::Unknown(numeric, _)
+                if numeric == "728" || numeric == "729" =>
+            {
+                return Ok(self
+                    .process_message(message, storage, buffers_context, config)
+                    .into_iter()
+                    .map(Event::Message)
+                    .collect());
+            }
             _ => {}
         }
 

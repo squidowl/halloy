@@ -2646,6 +2646,34 @@ fn source_and_target(
             .ok()?;
             Some((Source::Server(None), Target::Channel { channel }, None))
         }
+        // Channel mode lists (ban, exception, invite exception, quiet)
+        Command::Numeric(
+            RPL_BANLIST | RPL_ENDOFBANLIST | RPL_EXCEPTLIST
+            | RPL_ENDOFEXCEPTLIST | RPL_INVEXLIST | RPL_ENDOFINVEXLIST,
+            params,
+        ) => {
+            let channel = target::Channel::parse(
+                params.get(1)?,
+                chantypes,
+                statusmsg,
+                casemapping,
+            )
+            .ok()?;
+            Some((Source::Server(None), Target::Channel { channel }, None))
+        }
+        // RPL_QUIETLIST (728) & RPL_ENDOFQUIETLIST (729)
+        Command::Unknown(numeric, params)
+            if numeric == "728" || numeric == "729" =>
+        {
+            let channel = target::Channel::parse(
+                params.get(1)?,
+                chantypes,
+                statusmsg,
+                casemapping,
+            )
+            .ok()?;
+            Some((Source::Server(None), Target::Channel { channel }, None))
+        }
         Command::Numeric(RPL_AWAY, params) => {
             let user = params.get(1)?;
 
@@ -5201,5 +5229,34 @@ mod tests {
                 .text()
                 .contains("our_nick has joined the channel")
         );
+    }
+
+    #[test]
+    fn channel_mode_list_replies_use_channel_buffer() {
+        let server = Server {
+            name: "Test Server".into(),
+            network: None,
+        };
+
+        for line in [
+            ":irc.example.com 367 our_nick #chan *!*@bad.example dan 1700000000\r\n",
+            ":irc.example.com 368 our_nick #chan :End of channel ban list\r\n",
+            ":irc.example.com 348 our_nick #chan *!*@ok.example dan 1700000000\r\n",
+            ":irc.example.com 349 our_nick #chan :End of channel exception list\r\n",
+            ":irc.example.com 728 our_nick #chan q *!*@bad.example dan 1700000000\r\n",
+            ":irc.example.com 729 our_nick #chan q :End of channel quiet list\r\n",
+        ] {
+            let message_with_context =
+                message_with_context_from_irc_message(line, &server);
+
+            assert!(
+                matches!(
+                    message_with_context.inner.target,
+                    crate::message::Target::Channel { ref channel }
+                        if channel.as_str() == "#chan"
+                ),
+                "{line}"
+            );
+        }
     }
 }
